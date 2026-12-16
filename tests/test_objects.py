@@ -4,7 +4,17 @@ from typing import Any
 import httpx
 import pytest
 
-from hubwise import APIConnectionError, AsyncClient, BadRequestError, BatchError, Client, Contact, CrmObject
+from hubwise import (
+    APIConnectionError,
+    AsyncClient,
+    AsyncOAuthApp,
+    BadRequestError,
+    BatchError,
+    Client,
+    Contact,
+    CrmObject,
+    OAuthApp,
+)
 from hubwise.crm import (
     Associations,
     AsyncAssociations,
@@ -42,6 +52,7 @@ def echo(request: httpx.Request) -> httpx.Response:
         (Owners, AsyncOwners),
         (Pipelines, AsyncPipelines),
         (Properties, AsyncProperties),
+        (OAuthApp, AsyncOAuthApp),
     ],
 )
 def test_both_clients_expose_the_same_api(sync: type, async_: type) -> None:

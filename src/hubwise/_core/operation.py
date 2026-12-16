@@ -21,6 +21,7 @@ class Request:
     path: str
     params: Mapping[str, str] | None = None
     json: Any = None
+    form: Mapping[str, str] | None = None
     bucket: Bucket = "default"
     # ``None`` derives it from the method. POST calls that are safe to repeat set it explicitly.
     idempotent: bool | None = None
