@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `hubwise models`: a command that writes your models from the properties of your HubSpot account.
+
 ## 0.2.0 (2026-12-16)
 
 - `OAuthApp` and `AsyncOAuthApp`: install an app in HubSpot accounts, and renew their tokens automatically.

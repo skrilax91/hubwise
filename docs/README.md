@@ -3,7 +3,7 @@
 **Learn**
 
 1. [Getting started](getting-started.md): install, authenticate, make a first request
-2. [Models](models.md): declare the properties you need, custom objects included
+2. [Models](models.md): declare the properties you need, or generate them from your account
 3. [Searching](search.md): filters, sorting, large result sets
 4. [Batches](batches.md): write many records and handle partial failures
 5. [Associations](associations.md): link records together

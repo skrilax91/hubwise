@@ -29,6 +29,49 @@ class Lead(Contact):
 - An attribute has the name of its property, unless you pass another one to `Prop`.
 - `Contact`, `Company`, `Deal` and `Ticket` come with common properties. Subclass them to add yours.
 
+## Generate them from your account
+
+Instead of writing the models by hand, let hubwise read the properties of your account:
+
+```sh
+export HUBSPOT_TOKEN=...
+hubwise models --output hubspot_models.py
+```
+
+The file has a class for contacts, companies, deals, tickets and each custom object, with your custom properties and an enum for each list of choices:
+
+```python
+from enum import StrEnum
+
+import hubwise
+from hubwise import Prop
+
+
+class ContactFavoriteColor(StrEnum):
+    RED = "red"
+    DARK_BLUE = "blue_2"  # Dark blue
+
+
+class Contact(hubwise.Contact):
+    """The contacts of the account."""
+
+    favorite_color: Prop[ContactFavoriteColor]
+```
+
+| To | Run |
+| --- | --- |
+| choose the object types | `hubwise models contacts deals line_items` |
+| choose the name of a class | `hubwise models Car=2-1234567` |
+| add properties that HubSpot created | `hubwise models --include hs_lead_status --include jobtitle` |
+| add all of them, except hidden ones | `hubwise models contacts --all` |
+| use `str` instead of enums | `hubwise models --no-enums` |
+
+- The token is only used to read. It needs read access to each object type, with scopes such as `crm.schemas.contacts.read`, and `crm.schemas.custom.read` for custom objects. Without arguments, objects it cannot read are skipped with a warning.
+- Do not edit the file. Run the command again when your properties change, and put your own code in subclasses, in another file.
+- A choice added in HubSpot afterwards raises `PropertyDecodeError` when you read it, until you generate the file again. Use `--no-enums` if your choices change often.
+- The ID of a custom object differs between accounts, sandboxes included: generate one file per account.
+- `--all` asks HubSpot for hundreds of properties in each request. Prefer `--include`.
+
 ## Types
 
 | Python | HubSpot property |

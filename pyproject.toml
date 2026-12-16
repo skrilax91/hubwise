@@ -24,6 +24,9 @@ classifiers = [
 ]
 dependencies = ["httpx>=0.28,<1", "msgspec>=0.20,<1"]
 
+[project.scripts]
+hubwise = "hubwise.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/skrilax91/hubwise"
 Documentation = "https://github.com/skrilax91/hubwise/tree/main/docs"
