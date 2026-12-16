@@ -14,7 +14,9 @@ from hubwise.models.filters import Condition, Filter, Sort
 if TYPE_CHECKING:
     from hubwise._core.wire import Record
 
-__all__ = ["CrmObject", "ObjectRef", "Prop"]
+__all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop"]
+
+type ObjectType = type[CrmObject] | str
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +263,11 @@ class CrmObject:
 _RESERVED = frozenset(
     {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
 )
+
+
+def type_name(object_type: ObjectType) -> str:
+    """Return the name HubSpot uses for an object type, given by name or by model."""
+    return object_type if isinstance(object_type, str) else object_type.object_type
 
 
 def encode_changes(changes: Mapping[str, str | None]) -> dict[str, str]:

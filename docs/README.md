@@ -7,6 +7,7 @@
 3. [Searching](search.md): filters, sorting, large result sets
 4. [Batches](batches.md): write many records and handle partial failures
 5. [Associations](associations.md): link records together
+6. [Properties, pipelines and owners](account-settings.md): read and change the settings of an account
 
 **Go further**
 

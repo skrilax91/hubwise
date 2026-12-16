@@ -12,6 +12,9 @@ from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
 from hubwise.crm.associations import Associations, AsyncAssociations
 from hubwise.crm.objects import AsyncObjects, Objects
+from hubwise.crm.owners import AsyncOwners, Owners
+from hubwise.crm.pipelines import AsyncPipelines, Pipelines
+from hubwise.crm.properties import AsyncProperties, Properties
 from hubwise.models.base import CrmObject
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
 from hubwise.retry import RetryPolicy
@@ -51,6 +54,9 @@ class Client:
             http_client=http_client,
         )
         self.associations = Associations(self._transport, api_version)
+        self.properties = Properties(self._transport, api_version)
+        self.pipelines = Pipelines(self._transport, api_version)
+        self.owners = Owners(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> Objects[M]:
         """Access the records described by ``model``."""
@@ -117,6 +123,9 @@ class AsyncClient:
             http_client=http_client,
         )
         self.associations = AsyncAssociations(self._transport, api_version, max_concurrency)
+        self.properties = AsyncProperties(self._transport, api_version, max_concurrency)
+        self.pipelines = AsyncPipelines(self._transport, api_version)
+        self.owners = AsyncOwners(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> AsyncObjects[M]:
         """Access the records described by ``model``."""

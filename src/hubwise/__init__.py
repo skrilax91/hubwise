@@ -22,7 +22,24 @@ from hubwise.errors import (
     SearchLimitError,
     ServerError,
 )
-from hubwise.models import Company, Contact, CrmObject, Deal, Filter, ObjectRef, Prop, Sort, Ticket
+from hubwise.models import (
+    Company,
+    Contact,
+    CrmObject,
+    Deal,
+    Filter,
+    ObjectRef,
+    Owner,
+    Pipeline,
+    PipelineStage,
+    Prop,
+    PropertyDefinition,
+    PropertyGroup,
+    PropertyOption,
+    Sort,
+    Team,
+    Ticket,
+)
 from hubwise.ratelimit import AsyncRateLimiter, InMemoryRateLimiter, RateLimiter, RateLimits
 from hubwise.retry import RetryPolicy
 
@@ -54,9 +71,15 @@ __all__ = [
     "InMemoryRateLimiter",
     "NotFoundError",
     "ObjectRef",
+    "Owner",
     "PermissionDeniedError",
+    "Pipeline",
+    "PipelineStage",
     "Prop",
     "PropertyDecodeError",
+    "PropertyDefinition",
+    "PropertyGroup",
+    "PropertyOption",
     "RateLimitError",
     "RateLimiter",
     "RateLimits",
@@ -65,6 +88,7 @@ __all__ = [
     "SearchLimitError",
     "ServerError",
     "Sort",
+    "Team",
     "Ticket",
     "TokenProvider",
 ]

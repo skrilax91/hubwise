@@ -10,13 +10,12 @@ from hubwise._core.operation import Operation, Request, decoder, discard, segmen
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import AssociatedObject, AssociationSpec, Batch, ItemError, Page
 from hubwise.crm.batch import BatchResult, Chunk, arun_chunks, run_chunks
-from hubwise.models.base import CrmObject, ObjectRef
+from hubwise.models.base import CrmObject, ObjectRef, ObjectType, type_name
 
 __all__ = ["Association", "AssociationType", "Associations", "AsyncAssociations"]
 
 type Target = CrmObject | ObjectRef
 type Pair = tuple[Target, Target]
-type ObjectType = type[CrmObject] | str
 
 _PAGE_SIZE = 500
 _LABELED_BATCH_SIZE = 2_000
@@ -60,7 +59,7 @@ class AssociationOperations:
         params = {"limit": str(_PAGE_SIZE)}
         if after is not None:
             params["after"] = after
-        path = f"{self._objects}/{_ref_path(source)}/associations/{segment(_type_name(to))}"
+        path = f"{self._objects}/{_ref_path(source)}/associations/{segment(type_name(to))}"
         return Operation(Request(method="GET", path=path, params=params, bucket="associations"), _decode_page)
 
     def create(self, source: Target, target: Target, types: Sequence[AssociationType]) -> Operation[None]:
@@ -74,7 +73,7 @@ class AssociationOperations:
         return Operation(Request(method="DELETE", path=path, bucket="associations"), discard)
 
     def types(self, source: ObjectType, to: ObjectType) -> Operation[list[AssociationType]]:
-        path = f"{self._associations}/{segment(_type_name(source))}/{segment(_type_name(to))}/labels"
+        path = f"{self._associations}/{segment(type_name(source))}/{segment(type_name(to))}/labels"
 
         def decode(content: bytes) -> list[AssociationType]:
             return [_association_type(spec) for spec in _decode_labels(content).results]
@@ -205,16 +204,12 @@ def _ref_path(target: Target) -> str:
     return f"{segment(ref.object_type)}/{segment(ref.id)}"
 
 
-def _type_name(object_type: ObjectType) -> str:
-    return object_type if isinstance(object_type, str) else object_type.object_type
-
-
 def _association_type(spec: AssociationSpec) -> AssociationType:
     return AssociationType(spec.type_id, spec.category, spec.label)
 
 
 def _association(item: AssociatedObject, to: ObjectType) -> Association:
-    ref = ObjectRef(_type_name(to), str(item.to_object_id))
+    ref = ObjectRef(type_name(to), str(item.to_object_id))
     return Association(ref, tuple(map(_association_type, item.association_types)))
 
 

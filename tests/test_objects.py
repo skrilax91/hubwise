@@ -5,7 +5,18 @@ import httpx
 import pytest
 
 from hubwise import APIConnectionError, AsyncClient, BadRequestError, BatchError, Client, Contact, CrmObject
-from hubwise.crm import Associations, AsyncAssociations, AsyncObjects, Objects
+from hubwise.crm import (
+    Associations,
+    AsyncAssociations,
+    AsyncObjects,
+    AsyncOwners,
+    AsyncPipelines,
+    AsyncProperties,
+    Objects,
+    Owners,
+    Pipelines,
+    Properties,
+)
 
 from .conftest import FakeHubSpot, record, reply
 
@@ -23,7 +34,15 @@ def echo(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.mark.parametrize(
-    ("sync", "async_"), [(Objects, AsyncObjects), (Associations, AsyncAssociations), (Client, AsyncClient)]
+    ("sync", "async_"),
+    [
+        (Objects, AsyncObjects),
+        (Associations, AsyncAssociations),
+        (Client, AsyncClient),
+        (Owners, AsyncOwners),
+        (Pipelines, AsyncPipelines),
+        (Properties, AsyncProperties),
+    ],
 )
 def test_both_clients_expose_the_same_api(sync: type, async_: type) -> None:
     def api(cls: type) -> dict[str, list[str]]:

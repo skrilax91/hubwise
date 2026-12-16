@@ -70,7 +70,7 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [x] CRM objects, standard and custom: read, write, search, batches
 - [x] Associations, with labels
 - [x] Access to any endpoint
-- [ ] Properties, pipelines and owners
+- [x] Properties, pipelines and owners
 - [ ] Command line tool that generates your models from your HubSpot account
 - [ ] Object schemas and lists
 - [ ] Webhook signatures and OAuth
