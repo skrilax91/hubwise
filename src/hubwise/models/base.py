@@ -1,7 +1,7 @@
 """Typed CRM records with change tracking."""
 
 import annotationlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from types import MappingProxyType
@@ -63,7 +63,10 @@ class Prop[T]:
             raise PropertyDecodeError(f"{owner.__name__}: cannot read property {self.name!r}: {exc}") from exc
 
     def __set__(self, instance: CrmObject, value: T | None) -> None:
-        instance[self.name] = None if value is None else self.codec.encode(value)
+        if value is None:
+            instance[self.name] = None
+        elif not instance._restore(self.name, lambda raw: self.codec.decode(raw) == value):
+            instance[self.name] = self.codec.encode(value)
 
     __hash__ = object.__hash__
 
@@ -89,7 +92,7 @@ class Prop[T]:
 
     def between(self, low: T, high: T) -> Filter:
         """Match values from ``low`` to ``high``, both included."""
-        encode = self.codec.encode_filter
+        encode = self.codec.encode
         return self._filter("BETWEEN", value=encode(low), high_value=encode(high))
 
     def in_(self, values: Iterable[T]) -> Filter:
@@ -125,7 +128,7 @@ class Prop[T]:
         return Sort(self.name, "DESCENDING")
 
     def _encode_all(self, values: Iterable[T]) -> tuple[str, ...]:
-        encoded = tuple(self.codec.encode_filter(value) for value in values)
+        encoded = tuple(self.codec.encode(value) for value in values)
         if not encoded:
             raise ValueError("at least one value is required")
         return encoded
@@ -133,7 +136,7 @@ class Prop[T]:
     def _compare(self, operator: str, value: T) -> Filter:
         if value is None:
             raise TypeError("compare with is_known() or is_unknown() instead of None")
-        return self._filter(operator, value=self.codec.encode_filter(value))
+        return self._filter(operator, value=self.codec.encode(value))
 
     def _filter(
         self,
@@ -235,6 +238,17 @@ class CrmObject:
             self._changes.pop(name, None)
         else:
             self._changes[name] = value
+
+    def _restore(self, name: str, matches: Callable[[str], bool]) -> bool:
+        """Drop the pending change if the stored value already matches, even written differently."""
+        stored = self._values.get(name)
+        try:
+            same = bool(stored) and matches(stored or "")
+        except ValueError, ArithmeticError:
+            return False
+        if same:
+            self._changes.pop(name, None)
+        return same
 
     @override
     def __repr__(self) -> str:

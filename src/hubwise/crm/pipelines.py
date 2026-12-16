@@ -111,7 +111,10 @@ class Pipelines:
         return self._transport.execute(self._ops.update(object_type, id, changes))
 
     def archive(self, object_type: ObjectType, id: str, *, force: bool = False) -> None:
-        """Delete a pipeline. HubSpot refuses if records still use it, unless ``force`` is set."""
+        """Delete a pipeline. HubSpot refuses if records still use it, unless ``force`` is set.
+
+        HubSpot may not notice records that started using it a few seconds ago.
+        """
         self._transport.execute(self._ops.archive(object_type, id, force))
 
     def create_stage(self, object_type: ObjectType, pipeline_id: str, stage: PipelineStage) -> PipelineStage:
@@ -125,7 +128,10 @@ class Pipelines:
         return self._transport.execute(self._ops.update_stage(object_type, pipeline_id, stage_id, changes))
 
     def archive_stage(self, object_type: ObjectType, pipeline_id: str, stage_id: str, *, force: bool = False) -> None:
-        """Delete a stage. HubSpot refuses if records are still in it, unless ``force`` is set."""
+        """Delete a stage. HubSpot refuses if records are still in it, unless ``force`` is set.
+
+        HubSpot may not notice records that entered it a few seconds ago.
+        """
         self._transport.execute(self._ops.archive_stage(object_type, pipeline_id, stage_id, force))
 
 
@@ -161,7 +167,10 @@ class AsyncPipelines:
         return await self._transport.execute(self._ops.update(object_type, id, changes))
 
     async def archive(self, object_type: ObjectType, id: str, *, force: bool = False) -> None:
-        """Delete a pipeline. HubSpot refuses if records still use it, unless ``force`` is set."""
+        """Delete a pipeline. HubSpot refuses if records still use it, unless ``force`` is set.
+
+        HubSpot may not notice records that started using it a few seconds ago.
+        """
         await self._transport.execute(self._ops.archive(object_type, id, force))
 
     async def create_stage(self, object_type: ObjectType, pipeline_id: str, stage: PipelineStage) -> PipelineStage:
@@ -177,5 +186,8 @@ class AsyncPipelines:
     async def archive_stage(
         self, object_type: ObjectType, pipeline_id: str, stage_id: str, *, force: bool = False
     ) -> None:
-        """Delete a stage. HubSpot refuses if records are still in it, unless ``force`` is set."""
+        """Delete a stage. HubSpot refuses if records are still in it, unless ``force`` is set.
+
+        HubSpot may not notice records that entered it a few seconds ago.
+        """
         await self._transport.execute(self._ops.archive_stage(object_type, pipeline_id, stage_id, force))

@@ -38,6 +38,22 @@ A failure holds:
 - `message`, `category` and `context`: the explanation given by HubSpot.
 - `exception`: set when a whole request failed. If it is an `APIConnectionError` or a `ServerError` on `create_many`, HubSpot may have saved the records anyway: check before you send them again, or use `upsert_many`.
 
+### When one input rejects the others
+
+Requests hold up to 100 inputs, and HubSpot does not always sort the good from the bad:
+
+| Call | One invalid input |
+| --- | --- |
+| `create_many`, `upsert_many` | only this input fails |
+| `get_many`, `update_many` with an unknown ID | only this input fails |
+| `update_many` with an invalid value, such as a malformed email | **the whole request fails**, up to 100 objects |
+| `associations.create_many` without `types` | **the whole request fails**, up to 100 links |
+| `properties.create_many` with an invalid definition | **the whole request fails** |
+
+In the last three cases nothing is saved, `failure.inputs` holds everything that was in the request, and the objects keep their changes. Fix the value named in `failure.message`, then send them again.
+
+## After a batch
+
 Objects that succeed receive their ID, and their changes are marked as saved.
 
 ## Speed

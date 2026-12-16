@@ -50,6 +50,18 @@ def test_create_many_groups_by_object_types(client: Client, hubspot: FakeHubSpot
     assert hubspot.path(1) == "/crm/associations/2026-09/contacts/deals/batch/associate/default"
 
 
+def test_lone_error_without_ids_is_about_the_missing_pairs(client: Client, hubspot: FakeHubSpot) -> None:
+    unknown = ObjectRef("companies", "1")
+    linked = {"fromObjectId": 1, "toObjectId": 9, "labels": []}
+    error = {"message": "COMPANY=1 is not valid"}
+    hubspot.script(reply(207, {"results": [linked], "errors": [error]}), reply(207, {"errors": [error, error]}))
+    result = client.associations.create_many([(JANE, ACME), (JANE, unknown)], types=[MANAGER])
+    assert result.succeeded == [(JANE, ACME)]
+    assert result.failed[0].inputs == ((JANE, unknown),)
+    ambiguous = client.associations.create_many([(JANE, ACME), (JANE, unknown)], types=[MANAGER])
+    assert [failure.inputs for failure in ambiguous.failed] == [(), ()]
+
+
 async def test_async(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
     hubspot.script(
         reply(), reply(204),

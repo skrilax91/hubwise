@@ -12,11 +12,10 @@ __all__ = ["Codec", "codec_for"]
 
 @dataclass(frozen=True, slots=True)
 class Codec:
-    """``encode`` writes a property, ``encode_filter`` writes a search value."""
+    """Reads and writes one type of property."""
 
     decode: Callable[[str], Any]
-    encode: Callable[[Any], str]
-    encode_filter: Callable[[Any], str]
+    encode: Callable[[Any], str] = str
 
 
 def _decode_int(raw: str) -> int:
@@ -44,10 +43,7 @@ def _decode_datetime(raw: str) -> datetime:
 
 
 def _encode_datetime(value: datetime) -> str:
-    return _aware(value).astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _encode_timestamp(value: datetime) -> str:
+    # HubSpot returns ISO 8601 text, but timestamps are what it accepts everywhere, searches included.
     delta = _aware(value) - datetime(1970, 1, 1, tzinfo=UTC)
     return str(round(delta.total_seconds() * 1000))
 
@@ -62,22 +58,22 @@ def _decode_date(raw: str) -> date:
     return _decode_datetime(raw).date()
 
 
+def _encode_date(value: date) -> str:
+    return _encode_datetime(datetime(value.year, value.month, value.day, tzinfo=UTC))
+
+
 def _encode_bool(value: bool) -> str:
     return "true" if value else "false"
 
 
-def _simple(decode: Callable[[str], Any], encode: Callable[[Any], str] = str) -> Codec:
-    return Codec(decode, encode, encode)
-
-
 _CODECS: dict[Any, Codec] = {
-    str: _simple(str),
-    int: _simple(_decode_int),
-    float: _simple(float),
-    Decimal: _simple(Decimal),
-    bool: _simple(_decode_bool, _encode_bool),
-    date: _simple(_decode_date, date.isoformat),
-    datetime: Codec(_decode_datetime, _encode_datetime, _encode_timestamp),
+    str: Codec(str),
+    int: Codec(_decode_int),
+    float: Codec(float),
+    Decimal: Codec(Decimal),
+    bool: Codec(_decode_bool, _encode_bool),
+    date: Codec(_decode_date, _encode_date),
+    datetime: Codec(_decode_datetime, _encode_datetime),
 }
 
 
@@ -86,10 +82,10 @@ def codec_for(type_: Any) -> Codec:
     if codec := _CODECS.get(type_):
         return codec
     if isinstance(type_, type) and issubclass(type_, Enum):
-        return _simple(type_, lambda value: str(type_(value).value))
+        return Codec(type_, lambda value: str(type_(value).value))
     if get_origin(type_) is list:
         item = codec_for(*get_args(type_))
-        return _simple(
+        return Codec(
             lambda raw: [item.decode(part) for part in raw.split(";") if part],
             lambda values: ";".join(item.encode(value) for value in values),
         )
