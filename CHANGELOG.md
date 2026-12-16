@@ -7,7 +7,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 First version:
 
 - Typed models with change tracking, for standard and custom objects.
-- Read, create, update, upsert, archive and search CRM records, one by one or in batches.
+- Read, create, update, upsert, archive and search CRM records, one by one or in batches. Invalid inputs of a batch are isolated so that the others are saved.
 - Associations between records, with labels.
 - Properties, property groups, pipelines and owners.
 - Rate limiting and safe retries.

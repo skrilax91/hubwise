@@ -1,16 +1,20 @@
 """Batch calls: splitting inputs, running the chunks and reporting partial failures."""
 
 import asyncio
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from itertools import count
+from typing import Any, cast
 
 from hubwise._core.operation import Operation
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError
-from hubwise.errors import APIError, BatchError
+from hubwise.errors import APIError, BadRequestError, BatchError
 
 __all__ = ["BatchFailure", "BatchResult"]
+
+# Number of successive splits, all rejected, after which looking for the culprit is abandoned.
+_HOPELESS_AFTER = 3
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,12 +54,24 @@ class BatchResult[T, I]:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Chunk[W, T, I]:
-    """One request of a batch call, and how to interpret its response."""
+    """One request of a batch call, and how to interpret its response.
+
+    ``rebuild`` makes the same request for fewer inputs. It is only set when HubSpot saves nothing
+    from a request it rejects, so that its parts can be sent again.
+    """
 
     inputs: tuple[I, ...]
     operation: Operation[Batch[W]]
     succeeded: Callable[[Batch[W]], Iterable[T]]
     locate: Callable[[ItemError], Iterable[I]]
+    rebuild: Callable[[tuple[I, ...]], Chunk[W, T, I]] | None = None
+
+    def halves(self) -> list[Chunk[W, T, I]]:
+        """Split the request in two, or return nothing if that is not possible."""
+        if self.rebuild is None or len(self.inputs) < 2:
+            return []
+        middle = len(self.inputs) // 2
+        return [self.rebuild(self.inputs[:middle]), self.rebuild(self.inputs[middle:])]
 
     def resolve(self, batch: Batch[W]) -> BatchResult[T, I]:
         succeeded = list(self.succeeded(batch))
@@ -74,12 +90,53 @@ class Chunk[W, T, I]:
         )
 
 
+def _isolate[W, T, I](
+    chunk: Chunk[W, T, I],
+) -> Generator[list[Chunk[W, T, I]], list[Batch[W] | APIError], BatchResult[T, I]]:
+    """Split a rejected request until the inputs that cause the rejection are alone.
+
+    Yields the requests to send and receives their outcomes, so that both clients share the logic.
+    """
+    results: list[BatchResult[T, I]] = []
+    parts = [chunk]
+    for splits in count():
+        outcomes = yield parts
+        rejected: list[tuple[Chunk[W, T, I], BadRequestError]] = []
+        for part, outcome in zip(parts, outcomes, strict=True):
+            if isinstance(outcome, BadRequestError):
+                rejected.append((part, outcome))
+            elif isinstance(outcome, APIError):
+                results.append(part.reject(outcome))
+            else:
+                results.append(part.resolve(outcome))
+        # When every part is rejected, the cause is most likely common to all inputs: stop there.
+        hopeless = splits == _HOPELESS_AFTER and not any(result.succeeded for result in results)
+        parts = []
+        for part, error in rejected:
+            halves = [] if hopeless else part.halves()
+            parts += halves
+            if not halves:
+                results.append(part.reject(error))
+        if not parts:
+            break
+    return _merge(results)
+
+
 def run_chunks[W, T, I](transport: SyncTransport, chunks: Iterable[Chunk[W, T, I]]) -> BatchResult[T, I]:
-    def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
+    def send(chunk: Chunk[W, T, I]) -> Batch[W] | APIError:
         try:
-            return chunk.resolve(transport.execute(chunk.operation))
+            return transport.execute(chunk.operation)
         except APIError as error:
-            return chunk.reject(error)
+            return error
+
+    def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
+        steps = _isolate(chunk)
+        parts = next(steps)
+        while True:
+            try:
+                parts = steps.send([send(part) for part in parts])
+            except StopIteration as done:
+                return cast("BatchResult[T, I]", done.value)
 
     return _merge([run(chunk) for chunk in chunks])
 
@@ -89,20 +146,35 @@ async def arun_chunks[W, T, I](
 ) -> BatchResult[T, I]:
     semaphore = asyncio.Semaphore(max_concurrency)
 
-    async def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
+    async def send(chunk: Chunk[W, T, I]) -> Batch[W] | APIError:
         async with semaphore:
             try:
-                return chunk.resolve(await transport.execute(chunk.operation))
+                return await transport.execute(chunk.operation)
             except APIError as error:
-                return chunk.reject(error)
+                return error
 
+    async def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
+        steps = _isolate(chunk)
+        parts = next(steps)
+        while True:
+            outcomes = await _gather(send(part) for part in parts)
+            try:
+                parts = steps.send(outcomes)
+            except StopIteration as done:
+                return cast("BatchResult[T, I]", done.value)
+
+    return _merge(await _gather(run(chunk) for chunk in chunks))
+
+
+async def _gather[R](coroutines: Iterable[Coroutine[Any, Any, R]]) -> list[R]:
+    """Run everything, and raise the first exception as is, like the sync client."""
     try:
         async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(run(chunk)) for chunk in chunks]
+            tasks = [group.create_task(coroutine) for coroutine in coroutines]
     except ExceptionGroup as errors:
-        # Same exception as the sync client. API errors never get here: they are part of the result.
+        # API errors never get here: they are part of the result.
         raise errors.exceptions[0] from None
-    return _merge([task.result() for task in tasks])
+    return [task.result() for task in tasks]
 
 
 def _merge[T, I](results: Sequence[BatchResult[T, I]]) -> BatchResult[T, I]:

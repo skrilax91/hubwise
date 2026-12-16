@@ -56,14 +56,21 @@ class PropertyOperations:
         self, object_type: ObjectType, definitions: Iterable[PropertyDefinition]
     ) -> Iterator[Chunk[PropertyDefinition, PropertyDefinition, PropertyDefinition]]:
         path = f"{self._type(object_type)}/batch/create"
-        for group in batched(definitions, _BATCH_SIZE, strict=False):
+
+        def build(
+            group: tuple[PropertyDefinition, ...],
+        ) -> Chunk[PropertyDefinition, PropertyDefinition, PropertyDefinition]:
             request = Request(method="POST", path=path, json={"inputs": [item.to_wire() for item in group]})
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=Operation(request, _decode_batch),
                 succeeded=lambda batch: batch.results,
                 locate=_Locator(group),
+                # Property names are unique, so a repeated creation cannot make duplicates.
+                rebuild=build,
             )
+
+        return map(build, batched(definitions, _BATCH_SIZE, strict=False))
 
     def update(self, object_type: ObjectType, name: str, changes: PropertyChanges) -> Operation[PropertyDefinition]:
         request = Request(method="PATCH", path=self._property(object_type, name), json=changes_to_wire(changes))

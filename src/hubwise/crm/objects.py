@@ -79,7 +79,7 @@ class ObjectOperations[M: CrmObject]:
         return Operation(Request(method="DELETE", path=self._record_path(_id(target))), discard)
 
     def get_many(self, ids: Iterable[str], key: Key | None) -> Iterator[Chunk[Record, M, str]]:
-        for group in batched(dict.fromkeys(ids), _BATCH_SIZE, strict=False):
+        def build(group: tuple[str, ...]) -> Chunk[Record, M, str]:
             body: dict[str, Any] = {
                 "inputs": [{"id": id} for id in group],
                 "properties": list(self._properties),
@@ -87,12 +87,15 @@ class ObjectOperations[M: CrmObject]:
             }
             if key is not None:
                 body["idProperty"] = _key_name(key)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch("read", body, idempotent=True),
                 succeeded=lambda batch: map(self.model._from_record, batch.results),
                 locate=_by_id(group),
+                rebuild=build,
             )
+
+        return map(build, batched(dict.fromkeys(ids), _BATCH_SIZE, strict=False))
 
     def create_many(self, objects: Iterable[M]) -> Iterator[Chunk[Record, M, M]]:
         items = list(objects)
@@ -114,19 +117,22 @@ class ObjectOperations[M: CrmObject]:
         return self._write_many("upsert", items, lambda obj: {"id": obj[name], "idProperty": name}, idempotent=True)
 
     def archive_many(self, targets: Iterable[M | str]) -> Iterator[Chunk[Record, str, str]]:
-        for group in batched(dict.fromkeys(map(_id, targets)), _BATCH_SIZE, strict=False):
+        def build(group: tuple[str, ...]) -> Chunk[Record, str, str]:
             locate = _by_id(group)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch("archive", {"inputs": [{"id": id} for id in group]}, idempotent=True),
-                succeeded=lambda batch, group=group, locate=locate: _without_failed(group, batch, locate),  # type: ignore[misc]
+                succeeded=lambda batch: _without_failed(group, batch, locate),
                 locate=locate,
+                rebuild=build,
             )
+
+        return map(build, batched(dict.fromkeys(map(_id, targets)), _BATCH_SIZE, strict=False))
 
     def _write_many(
         self, action: str, objects: Iterable[M], identify: Any, *, idempotent: bool
     ) -> Iterator[Chunk[Record, M, M]]:
-        for group in batched(objects, _BATCH_SIZE, strict=False):
+        def build(group: tuple[M, ...]) -> Chunk[Record, M, M]:
             # HubSpot only reports errors per input when each one carries a unique trace ID.
             pending = {uuid4().hex: (obj, obj.changes) for obj in group}
             inputs = [
@@ -134,12 +140,16 @@ class ObjectOperations[M: CrmObject]:
                 for trace_id, (obj, sent) in pending.items()
             ]
             tracker = _WriteTracker(self.model, pending)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch(action, {"inputs": inputs}, idempotent=idempotent),
                 succeeded=tracker.succeeded,
                 locate=tracker.locate,
+                # Sending a creation twice could make duplicates.
+                rebuild=build if idempotent else None,
             )
+
+        return map(build, batched(objects, _BATCH_SIZE, strict=False))
 
     def _batch(self, action: str, body: dict[str, Any], *, idempotent: bool) -> Operation[Batch[Record]]:
         request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)

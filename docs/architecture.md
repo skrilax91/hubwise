@@ -21,7 +21,7 @@ An **operation** is a request and the function that reads its response. Building
 | --- | --- |
 | `client.py` | `Client` and `AsyncClient` |
 | `crm/` | one module per CRM resource: its operations, then its sync and async classes |
-| `crm/batch.py` | splitting, concurrency, partial failures |
+| `crm/batch.py` | splitting, concurrency, partial failures, isolation of invalid inputs |
 | `crm/search.py` | paging strategy |
 | `models/` | typed records, conversions, filters |
 | `models/schema.py` | properties, pipelines and owners, as HubSpot describes them |

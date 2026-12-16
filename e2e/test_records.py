@@ -50,16 +50,23 @@ def test_update_many_tells_which_record_is_missing(hs: Client, trash: Trash, uni
     assert [failure.inputs for failure in result.failed] == [(missing,)]
 
 
-def test_update_many_saves_nothing_when_a_value_is_invalid(hs: Client, trash: Trash, unique: str) -> None:
+def test_update_many_isolates_invalid_values(hs: Client, trash: Trash, unique: str) -> None:
     contacts = hs.objects(Contact)
-    good, bad = (trash.add(Contact(email=f"{unique}{i}@example.com")) for i in range(2))
-    contacts.create_many([good, bad]).raise_for_failures()
-    good.firstname, bad.email = "Jane", "not an email"
-    result = contacts.update_many([good, bad])
-    assert result.succeeded == []
-    assert [failure.inputs for failure in result.failed] == [(good, bad)]
-    assert good.changes == {"firstname": "Jane"}
-    assert contacts.get(str(good.id)).firstname is None
+    created = [Contact(email=f"{unique}{i}@example.com") for i in range(100)]
+    trash.add(*created)
+    contacts.create_many(created).raise_for_failures()
+    for contact in created:
+        contact.firstname = "Jane"
+    bad = created[42]
+    bad.email = "not an email"
+
+    result = contacts.update_many(created)
+    assert [failure.inputs for failure in result.failed] == [(bad,)]
+    assert len(result.succeeded) == 99
+    assert bad.changes == {"firstname": "Jane", "email": "not an email"}
+
+    stored = contacts.get_many(str(contact.id) for contact in created)
+    assert [contact.id for contact in stored.succeeded if contact.firstname != "Jane"] == [bad.id]
 
 
 def test_upsert_many_tells_which_input_failed(hs: Client, trash: Trash, unique: str) -> None:

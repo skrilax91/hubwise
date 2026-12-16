@@ -89,21 +89,24 @@ class AssociationOperations:
         size = _LABELED_BATCH_SIZE if types else _DEFAULT_BATCH_SIZE
         action = "create" if types else "associate/default"
         wire_types = {"types": [type_.to_wire() for type_ in types]} if types else {}
-        for (source_type, target_type), route in routes.items():
+
+        def build(group: tuple[Pair, ...]) -> Chunk[dict[str, Any], Pair, Pair]:
+            source_type, target_type = (_ref(target).object_type for target in group[0])
             path = f"{self._associations}/{segment(source_type)}/{segment(target_type)}/batch/{action}"
-            for group in batched(route, size, strict=False):
-                by_ids = {(_ref(source).id, _ref(target).id): (source, target) for source, target in group}
-                inputs = [{"from": {"id": source}, "to": {"id": target}, **wire_types} for source, target in by_ids]
-                request = Request(
-                    method="POST", path=path, json={"inputs": inputs}, bucket="associations", idempotent=True
-                )
-                tracker = _PairTracker(by_ids)
-                yield Chunk(
-                    inputs=group,
-                    operation=Operation(request, _decode_batch),
-                    succeeded=tracker.succeeded,
-                    locate=tracker.locate,
-                )
+            by_ids = {(_ref(source).id, _ref(target).id): (source, target) for source, target in group}
+            inputs = [{"from": {"id": source}, "to": {"id": target}, **wire_types} for source, target in by_ids]
+            request = Request(method="POST", path=path, json={"inputs": inputs}, bucket="associations", idempotent=True)
+            tracker = _PairTracker(by_ids)
+            return Chunk(
+                inputs=group,
+                operation=Operation(request, _decode_batch),
+                succeeded=tracker.succeeded,
+                locate=tracker.locate,
+                rebuild=build,
+            )
+
+        for route in routes.values():
+            yield from map(build, batched(route, size, strict=False))
 
 
 class _PairTracker:

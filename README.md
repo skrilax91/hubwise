@@ -49,7 +49,7 @@ async with AsyncClient(token) as hs:
 | --- | --- |
 | 🎯 **Typed properties** | `lead.score` is an `int`, not a string. Your editor knows it, and so does mypy. |
 | 🔎 **Searches in Python** | Write `Lead.score > 50`. Results are not capped at 10,000. |
-| 📦 **Batches without surprises** | Inputs are split for you, and every failure is reported with the objects it concerns. |
+| 📦 **Batches without surprises** | Inputs are split for you, and one invalid record does not block the others. |
 | ✏️ **Minimal updates** | Only the properties you changed are sent. |
 | 🚦 **Quotas respected** | Requests are paced before HubSpot answers 429, and retried only when it is safe. |
 | 🔁 **Sync and async** | `Client` and `AsyncClient` have the same methods, and tests enforce it. |

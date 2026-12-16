@@ -103,13 +103,9 @@ def test_create_many_properties_tells_which_one_failed(hs: Client, trash: Trash,
     invalid = define(group, "invalid", "string", "select")
     trash.call(lambda: hs.properties.archive(Contact, good.name))
 
-    refused = hs.properties.create_many(Contact, [good, invalid])
-    assert refused.succeeded == []
-    assert [failure.inputs for failure in refused.failed] == [(good, invalid)]
-
-    partial = hs.properties.create_many(Contact, [good, taken])
-    assert [item.name for item in partial.succeeded] == [good.name]
-    assert [failure.inputs for failure in partial.failed] == [(taken,)]
+    result = hs.properties.create_many(Contact, [good, taken, invalid])
+    assert [item.name for item in result.succeeded] == [good.name]
+    assert {failure.inputs for failure in result.failed} == {(taken,), (invalid,)}
 
 
 def test_pipeline_in_use_is_protected(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
