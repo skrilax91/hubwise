@@ -78,7 +78,6 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [ ] Object schemas and lists
 - [ ] Webhook signatures
 - [ ] Files, imports and exports
-- [ ] Rate limiter shared between processes, with Redis
 
 Something missing? [Open an issue](https://github.com/skrilax91/hubwise/issues/new/choose) or vote for an existing one with 👍.
 

@@ -1,8 +1,8 @@
 """Client-side rate limiting.
 
-A limiter never sleeps: it books a slot and returns how long the caller must wait for it. The same
-implementation therefore serves both clients, and a distributed one only has to implement ``reserve``
-or ``areserve``.
+The limiter of hubwise never sleeps: it books a slot and returns how long the caller must wait for it.
+The same implementation therefore serves both clients. Sharing a quota between processes is left to
+other libraries, behind ``reserve`` or ``areserve``: see ``docs/reliability.md``.
 """
 
 import threading
@@ -21,7 +21,10 @@ class RateLimiter(Protocol):
     """Limiter used by :class:`hubwise.Client`."""
 
     def reserve(self, bucket: Bucket) -> float:
-        """Book one request in ``bucket`` and return the number of seconds to wait before sending it."""
+        """Book one request in ``bucket`` and return the number of seconds to wait before sending it.
+
+        A limiter that waits by itself returns 0.
+        """
         ...
 
 
@@ -29,7 +32,10 @@ class AsyncRateLimiter(Protocol):
     """Limiter used by :class:`hubwise.AsyncClient`."""
 
     async def areserve(self, bucket: Bucket) -> float:
-        """Book one request in ``bucket`` and return the number of seconds to wait before sending it."""
+        """Book one request in ``bucket`` and return the number of seconds to wait before sending it.
+
+        A limiter that waits by itself returns 0.
+        """
         ...
 
 
