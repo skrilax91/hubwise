@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/skrilax91/hubwise/actions/workflows/ci.yml"><img src="https://github.com/skrilax91/hubwise/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://pypi.org/project/hubwise/"><img src="https://img.shields.io/pypi/v/hubwise?color=0d9488" alt="Version on PyPI"></a>
   <img src="https://img.shields.io/badge/python-3.14+-3776ab?logo=python&logoColor=white" alt="Python 3.14+">
   <img src="https://img.shields.io/badge/HubSpot_API-2026--09-0d9488" alt="HubSpot API version 2026-09">
   <img src="https://img.shields.io/badge/mypy-strict-6366f1" alt="Checked with mypy in strict mode">
@@ -57,10 +58,10 @@ async with AsyncClient(token) as hs:
 
 ## Installation
 
-hubwise requires Python 3.14 or later. Until the first release is on PyPI, install it from GitHub:
+hubwise requires Python 3.14 or later.
 
 ```sh
-pip install git+https://github.com/skrilax91/hubwise
+pip install hubwise
 ```
 
 Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blob/main/docs/getting-started.md). Coming from `hubspot-api-client`? Read the [migration guide](https://github.com/skrilax91/hubwise/blob/main/docs/migrating.md).

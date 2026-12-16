@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.1.0 (2026-12-16)
+
 First version:
 
 - Typed models with change tracking, for standard and custom objects.

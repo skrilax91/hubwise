@@ -5,7 +5,7 @@
 hubwise requires Python 3.14 or later.
 
 ```sh
-pip install git+https://github.com/skrilax91/hubwise
+pip install hubwise
 ```
 
 ## Get a token
