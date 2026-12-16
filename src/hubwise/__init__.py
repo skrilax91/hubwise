@@ -14,6 +14,7 @@ from hubwise.errors import (
     BatchError,
     ConflictError,
     HubwiseError,
+    InvalidSignatureError,
     NotFoundError,
     PermissionDeniedError,
     PropertyDecodeError,
@@ -21,6 +22,7 @@ from hubwise.errors import (
     ResponseDecodeError,
     SearchLimitError,
     ServerError,
+    WebhookDecodeError,
 )
 from hubwise.models import (
     Company,
@@ -43,6 +45,7 @@ from hubwise.models import (
 from hubwise.oauth import AsyncOAuthApp, OAuthApp, OAuthTokens, TokenInfo
 from hubwise.ratelimit import AsyncRateLimiter, InMemoryRateLimiter, RateLimiter, RateLimits
 from hubwise.retry import RetryPolicy
+from hubwise.webhooks import WebhookEvent, read_webhook, verify_request
 
 __version__ = version("hubwise")
 
@@ -71,6 +74,7 @@ __all__ = [
     "Filter",
     "HubwiseError",
     "InMemoryRateLimiter",
+    "InvalidSignatureError",
     "NotFoundError",
     "OAuthApp",
     "OAuthTokens",
@@ -96,4 +100,8 @@ __all__ = [
     "Ticket",
     "TokenInfo",
     "TokenProvider",
+    "WebhookDecodeError",
+    "WebhookEvent",
+    "read_webhook",
+    "verify_request",
 ]

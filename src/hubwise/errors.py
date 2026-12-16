@@ -12,6 +12,7 @@ __all__ = [
     "BatchError",
     "ConflictError",
     "HubwiseError",
+    "InvalidSignatureError",
     "NotFoundError",
     "PermissionDeniedError",
     "PropertyDecodeError",
@@ -19,6 +20,7 @@ __all__ = [
     "ResponseDecodeError",
     "SearchLimitError",
     "ServerError",
+    "WebhookDecodeError",
 ]
 
 
@@ -36,6 +38,14 @@ class SearchLimitError(HubwiseError):
 
 class BatchError(HubwiseError):
     """Raised by ``BatchResult.raise_for_failures()`` when some inputs failed."""
+
+
+class InvalidSignatureError(HubwiseError):
+    """A request does not come from HubSpot, or is too old. Do not process it."""
+
+
+class WebhookDecodeError(HubwiseError):
+    """A webhook comes from HubSpot, but its body does not have the expected shape."""
 
 
 class APIError(HubwiseError):

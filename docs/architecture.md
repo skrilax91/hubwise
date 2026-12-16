@@ -29,10 +29,11 @@ An **operation** is a request and the function that reads its response. Building
 | `cli.py`, `codegen.py` | the `hubwise models` command, and the code it writes |
 | `oauth.py` | OAuth flow and renewal of the tokens |
 | `ratelimit.py`, `retry.py` | decisions only: they return a delay and never sleep |
+| `webhooks.py` | signature of the requests sent by HubSpot, and their events |
 | `errors.py` | every exception |
 | `_core/` | private: transports, operations, shapes of HubSpot's JSON |
 
-Dependencies go one way: `client` → `crm` → `models` and `_core`. `oauth` only uses `_core`.
+Dependencies go one way: `client` → `crm` → `models` and `_core`. `oauth` only uses `_core`, and `webhooks` stands alone: it does no I/O.
 
 ## Add a resource
 

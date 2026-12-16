@@ -123,6 +123,8 @@ HubwiseError
 │       ├── RateLimitError       429
 │       └── ServerError          5xx
 ├── BatchError                   from raise_for_failures()
+├── InvalidSignatureError        webhook that HubSpot did not sign
+├── WebhookDecodeError           unexpected webhook body
 ├── PropertyDecodeError          value that does not match the model
 └── SearchLimitError             more than 10,000 results
 ```
