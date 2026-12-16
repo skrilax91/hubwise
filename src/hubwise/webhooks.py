@@ -51,9 +51,10 @@ class WebhookEvent:
     object_type: str | None = None
     """Type of the record: an ID such as ``0-1``, or a name such as ``contact`` in the older format."""
     object_id: str | None = None
-    """ID of the record. Association events may have none: see ``raw``."""
+    """ID of the record. Association events have none: see ``raw``."""
     property_name: str | None = None
     property_value: str | None = None
+    """New value, as text. Empty if the property was cleared."""
     app_id: str | None = None
     attempt: int = 0
     """0 for the first delivery, then 1 more each time HubSpot sends the event again."""

@@ -135,10 +135,29 @@ def test_property_change() -> None:
 
 
 def test_association_change_keeps_its_own_fields() -> None:
-    [change] = read(event(subscriptionType="object.associationChange", fromObjectId=1, toObjectId=2))
+    [change] = read(
+        event(
+            subscriptionType="object.associationChange",
+            changeSource="API",
+            associationType="CONTACT_TO_CONTACT",
+            associationCategory="HUBSPOT_DEFINED",
+            associationTypeId=449,
+            fromObjectId=1,
+            fromObjectTypeId="0-1",
+            toObjectId=2,
+            toObjectTypeId="0-1",
+            associationRemoved=False,
+            isPrimaryAssociation=False,
+        )
+    )
     assert change.object_id is None
     assert change.object_type is None
     assert (change.raw["fromObjectId"], change.raw["toObjectId"]) == (1, 2)
+
+
+def test_cleared_property() -> None:
+    [change] = read(event(subscriptionType="object.propertyChange", propertyName="city", propertyValue=""))
+    assert change.property_value == ""
 
 
 def test_no_event() -> None:

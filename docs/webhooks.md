@@ -46,11 +46,13 @@ async def hubspot(request: Request) -> Response:
 | --- | --- |
 | `type` | `object.creation`, `object.propertyChange`… or `contact.creation` in the older format |
 | `object_type`, `object_id` | the record. The type is an ID such as `0-1`, or a name such as `contact` in the older format |
-| `property_name`, `property_value` | for property changes |
+| `property_name`, `property_value` | for property changes. The value is text, empty if the property was cleared |
 | `account_id`, `app_id` | where it happened, and for which app |
 | `occurred_at` | when it happened |
 | `id`, `attempt` | ID of the event, and number of earlier deliveries |
-| `raw` | the event as HubSpot sent it, with the fields of merges, associations and conversations |
+| `raw` | the event as HubSpot sent it, with the fields that only exist for some types |
+
+Association events have no `object_id`. Their records are in `raw`: `fromObjectId`, `toObjectId`, and `associationRemoved` to know if they were linked or unlinked. Merges have `primaryObjectId`, `mergedObjectIds` and `newObjectId`.
 
 An event says what changed, not what the record contains. Read the record to get its current state:
 
