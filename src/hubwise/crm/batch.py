@@ -95,8 +95,12 @@ async def arun_chunks[W, T, I](
             except APIError as error:
                 return chunk.reject(error)
 
-    async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(run(chunk)) for chunk in chunks]
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(run(chunk)) for chunk in chunks]
+    except ExceptionGroup as errors:
+        # Same exception as the sync client. API errors never get here: they are part of the result.
+        raise errors.exceptions[0] from None
     return _merge([task.result() for task in tasks])
 
 

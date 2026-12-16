@@ -9,6 +9,7 @@ import httpx
 
 from hubwise._core.operation import Operation, Request, decode_json
 from hubwise._core.transport import AsyncTransport, SyncTransport
+from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
 from hubwise.crm.associations import Associations, AsyncAssociations
 from hubwise.crm.objects import AsyncObjects, Objects
 from hubwise.models.base import CrmObject
@@ -23,12 +24,16 @@ _VERSION_FORMAT = re.compile(r"\d{4}-\d{2}(-beta)?")
 
 
 class Client:
-    """Synchronous HubSpot client. Reuse one instance: it holds the connections and the quotas."""
+    """Synchronous HubSpot client. Reuse one instance: it holds the connections and the quotas.
+
+    Pass a ``token``, or a function that returns a valid one as ``auth``.
+    """
 
     def __init__(
         self,
-        token: str,
+        token: str | None = None,
         *,
+        auth: TokenProvider | None = None,
         api_version: str = DEFAULT_API_VERSION,
         base_url: str = _BASE_URL,
         timeout: float = 30.0,
@@ -38,7 +43,7 @@ class Client:
     ) -> None:
         self.api_version = _check_version(api_version)
         self._transport = SyncTransport(
-            token=token,
+            auth=token_provider(token, auth),
             base_url=base_url,
             timeout=timeout,
             retry=retry or RetryPolicy(),
@@ -81,12 +86,16 @@ class Client:
 
 
 class AsyncClient:
-    """Asynchronous HubSpot client. Reuse one instance: it holds the connections and the quotas."""
+    """Asynchronous HubSpot client. Reuse one instance: it holds the connections and the quotas.
+
+    Pass a ``token``, or a function that returns a valid one as ``auth``.
+    """
 
     def __init__(
         self,
-        token: str,
+        token: str | None = None,
         *,
+        auth: AsyncTokenProvider | None = None,
         api_version: str = DEFAULT_API_VERSION,
         base_url: str = _BASE_URL,
         timeout: float = 30.0,
@@ -100,7 +109,7 @@ class AsyncClient:
         self.api_version = _check_version(api_version)
         self._max_concurrency = max_concurrency
         self._transport = AsyncTransport(
-            token=token,
+            auth=async_token_provider(token, auth),
             base_url=base_url,
             timeout=timeout,
             retry=retry or RetryPolicy(),

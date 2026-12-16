@@ -2,6 +2,7 @@
 
 from importlib.metadata import version
 
+from hubwise.auth import AsyncTokenProvider, TokenProvider
 from hubwise.client import DEFAULT_API_VERSION, AsyncClient, Client
 from hubwise.crm import Association, AssociationType, BatchFailure, BatchResult
 from hubwise.errors import (
@@ -36,6 +37,7 @@ __all__ = [
     "AssociationType",
     "AsyncClient",
     "AsyncRateLimiter",
+    "AsyncTokenProvider",
     "AuthenticationError",
     "BadRequestError",
     "BatchError",
@@ -64,4 +66,5 @@ __all__ = [
     "ServerError",
     "Sort",
     "Ticket",
+    "TokenProvider",
 ]
