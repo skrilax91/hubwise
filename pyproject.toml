@@ -37,7 +37,7 @@ dev = ["mypy>=1.19", "pytest>=9", "pytest-asyncio>=1.3", "pytest-cov>=7", "ruff>
 packages = ["src/hubwise"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs/*.md", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["/src", "/tests", "/docs/*.md", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [tool.ruff]
 line-length = 120
