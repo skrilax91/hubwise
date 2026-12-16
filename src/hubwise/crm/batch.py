@@ -1,10 +1,12 @@
-"""Batch calls: splitting inputs, running the chunks and reporting partial failures."""
+"""Batch calls: splitting inputs, running the requests and reporting partial failures."""
 
 import asyncio
-from collections.abc import Callable, Coroutine, Generator, Iterable, Mapping, Sequence
+from collections import deque
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from itertools import count
-from typing import Any, cast
+from itertools import count, islice
+from operator import itemgetter
+from typing import Any
 
 from hubwise._core.operation import Operation
 from hubwise._core.transport import AsyncTransport, SyncTransport
@@ -13,8 +15,8 @@ from hubwise.errors import APIError, BadRequestError, BatchError
 
 __all__ = ["BatchFailure", "BatchResult"]
 
-# Number of successive splits, all rejected, after which looking for the culprit is abandoned.
-_HOPELESS_AFTER = 3
+# When nothing is accepted while looking for a culprit, number of other inputs to try alone before giving up.
+_PROBES = 3
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,24 +56,12 @@ class BatchResult[T, I]:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Chunk[W, T, I]:
-    """One request of a batch call, and how to interpret its response.
-
-    ``rebuild`` makes the same request for fewer inputs. It is only set when HubSpot saves nothing
-    from a request it rejects, so that its parts can be sent again.
-    """
+    """One request of a batch call, and how to interpret its response."""
 
     inputs: tuple[I, ...]
     operation: Operation[Batch[W]]
     succeeded: Callable[[Batch[W]], Iterable[T]]
     locate: Callable[[ItemError], Iterable[I]]
-    rebuild: Callable[[tuple[I, ...]], Chunk[W, T, I]] | None = None
-
-    def halves(self) -> list[Chunk[W, T, I]]:
-        """Split the request in two, or return nothing if that is not possible."""
-        if self.rebuild is None or len(self.inputs) < 2:
-            return []
-        middle = len(self.inputs) // 2
-        return [self.rebuild(self.inputs[:middle]), self.rebuild(self.inputs[middle:])]
 
     def resolve(self, batch: Batch[W]) -> BatchResult[T, I]:
         succeeded = list(self.succeeded(batch))
@@ -84,101 +74,179 @@ class Chunk[W, T, I]:
         return BatchResult(succeeded, failed)
 
     def reject(self, error: APIError) -> BatchResult[T, I]:
-        category = getattr(error, "category", None)
+        return BatchResult([], [_failure(self.inputs, error)])
+
+
+def _failure[I](inputs: tuple[I, ...], error: APIError) -> BatchFailure[I]:
+    return BatchFailure(message=str(error), inputs=inputs, category=getattr(error, "category", None), exception=error)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BatchPlan[W, T, I]:
+    """Inputs to send to one endpoint, and how to make a request from up to ``size`` of them.
+
+    ``splittable`` tells that inputs can be sent again after HubSpot rejected their request.
+    """
+
+    inputs: Iterable[I]
+    size: int
+    build: Callable[[tuple[I, ...]], Chunk[W, T, I]]
+    splittable: bool = True
+
+
+@dataclass(slots=True, eq=False)
+class _Search[I]:
+    """Looks for an input that makes HubSpot reject a request, by halving the suspects.
+
+    One half is sent. If it is accepted, the culprit is in the other half, which needs no request
+    to know it. If it is rejected, nothing is known about the other half: it is not suspect any more.
+    """
+
+    suspects: tuple[I, ...]
+    error: BadRequestError
+    # Inputs that are not suspect any more, kept until one input at least is accepted.
+    cleared: list[I] = field(default_factory=list)
+    # Whether HubSpot accepted anything, or failed for a reason unrelated to the inputs.
+    accepted: bool = False
+    probes: int = 0
+
+
+@dataclass(slots=True, eq=False)
+class _Request[W, T, I]:
+    queue: _Queue[W, T, I]
+    order: int
+    chunk: Chunk[W, T, I]
+    search: _Search[I] | None
+    # Suspects that were not sent.
+    rest: tuple[I, ...] = ()
+
+
+class _Queue[W, T, I]:
+    """Inputs of a plan that are still to be sent."""
+
+    def __init__(self, plan: BatchPlan[W, T, I]) -> None:
+        self.plan = plan
+        self.searches: deque[_Search[I]] = deque()
+        # Inputs to send again, in full requests. They come last, when there are the most of them.
+        self.returned: deque[I] = deque()
+        self._inputs = iter(plan.inputs)
+
+    def take(self) -> tuple[I, ...]:
+        size = self.plan.size
+        taken = list(islice(self._inputs, size))
+        while self.returned and len(taken) < size:
+            taken.append(self.returned.popleft())
+        return tuple(taken)
+
+
+class _Scheduler[W, T, I]:
+    """Decides what to send next. It does no I/O, so that both clients share the logic."""
+
+    def __init__(self, plans: Iterable[BatchPlan[W, T, I]]) -> None:
+        self._queues = [_Queue(plan) for plan in plans]
+        self._order = count()
+        self._results: list[tuple[int, BatchResult[T, I]]] = []
+
+    def next(self) -> _Request[W, T, I] | None:
+        """Return the next request, or ``None`` if there is nothing to send for now."""
+        for queue in self._queues:
+            search: _Search[I] | None = None
+            rest: tuple[I, ...] = ()
+            if queue.searches:
+                search = queue.searches.popleft()
+                middle = (len(search.suspects) + 1) // 2
+                inputs, rest = search.suspects[:middle], search.suspects[middle:]
+            else:
+                inputs = queue.take()
+            if inputs:
+                return _Request(queue, next(self._order), queue.plan.build(inputs), search, rest)
+        return None
+
+    def record(self, request: _Request[W, T, I], outcome: Batch[W] | APIError) -> None:
+        """Take the outcome of a request into account."""
+        queue, chunk, search = request.queue, request.chunk, request.search
+        if isinstance(outcome, BadRequestError) and len(chunk.inputs) > 1 and queue.plan.splittable:
+            if search is None:
+                search = _Search(chunk.inputs, outcome)
+            else:
+                search.suspects = chunk.inputs
+                search.cleared += request.rest
+            queue.searches.append(search)
+            return
+
+        result = chunk.reject(outcome) if isinstance(outcome, APIError) else chunk.resolve(outcome)
+        self._results.append((request.order, result))
+        if search is None:
+            return
+        if isinstance(outcome, APIError):
+            # Either the culprit is found, or the error has nothing to do with the inputs.
+            search.suspects = ()
+            search.cleared += request.rest
+            search.accepted |= not isinstance(outcome, BadRequestError)
+        else:
+            search.suspects = request.rest
+            search.accepted = True
+        self._continue(request, search)
+
+    def _continue(self, request: _Request[W, T, I], search: _Search[I]) -> None:
+        if search.accepted:
+            request.queue.returned += search.cleared
+            search.cleared = []
+        elif search.cleared and search.probes == _PROBES:
+            # Nothing is accepted, even alone: the cause is most likely common to all inputs.
+            failure = _failure(tuple(search.cleared), search.error)
+            self._results.append((request.order, BatchResult([], [failure])))
+        elif search.cleared:
+            search.suspects = (search.cleared.pop(),)
+            search.probes += 1
+        if search.suspects:
+            request.queue.searches.append(search)
+
+    def result(self) -> BatchResult[T, I]:
+        results = [result for _, result in sorted(self._results, key=itemgetter(0))]
         return BatchResult(
-            [], [BatchFailure(message=str(error), inputs=self.inputs, category=category, exception=error)]
+            [item for result in results for item in result.succeeded],
+            [failure for result in results for failure in result.failed],
         )
 
 
-def _isolate[W, T, I](
-    chunk: Chunk[W, T, I],
-) -> Generator[list[Chunk[W, T, I]], list[Batch[W] | APIError], BatchResult[T, I]]:
-    """Split a rejected request until the inputs that cause the rejection are alone.
-
-    Yields the requests to send and receives their outcomes, so that both clients share the logic.
-    """
-    results: list[BatchResult[T, I]] = []
-    parts = [chunk]
-    for splits in count():
-        outcomes = yield parts
-        rejected: list[tuple[Chunk[W, T, I], BadRequestError]] = []
-        for part, outcome in zip(parts, outcomes, strict=True):
-            if isinstance(outcome, BadRequestError):
-                rejected.append((part, outcome))
-            elif isinstance(outcome, APIError):
-                results.append(part.reject(outcome))
-            else:
-                results.append(part.resolve(outcome))
-        # When every part is rejected, the cause is most likely common to all inputs: stop there.
-        hopeless = splits == _HOPELESS_AFTER and not any(result.succeeded for result in results)
-        parts = []
-        for part, error in rejected:
-            halves = [] if hopeless else part.halves()
-            parts += halves
-            if not halves:
-                results.append(part.reject(error))
-        if not parts:
-            break
-    return _merge(results)
-
-
-def run_chunks[W, T, I](transport: SyncTransport, chunks: Iterable[Chunk[W, T, I]]) -> BatchResult[T, I]:
-    def send(chunk: Chunk[W, T, I]) -> Batch[W] | APIError:
+def run_batches[W, T, I](transport: SyncTransport, plans: Iterable[BatchPlan[W, T, I]]) -> BatchResult[T, I]:
+    scheduler = _Scheduler(plans)
+    while (request := scheduler.next()) is not None:
         try:
-            return transport.execute(chunk.operation)
+            outcome: Batch[W] | APIError = transport.execute(request.chunk.operation)
         except APIError as error:
-            return error
-
-    def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
-        steps = _isolate(chunk)
-        parts = next(steps)
-        while True:
-            try:
-                parts = steps.send([send(part) for part in parts])
-            except StopIteration as done:
-                return cast("BatchResult[T, I]", done.value)
-
-    return _merge([run(chunk) for chunk in chunks])
+            outcome = error
+        scheduler.record(request, outcome)
+    return scheduler.result()
 
 
-async def arun_chunks[W, T, I](
-    transport: AsyncTransport, chunks: Iterable[Chunk[W, T, I]], max_concurrency: int
+async def arun_batches[W, T, I](
+    transport: AsyncTransport, plans: Iterable[BatchPlan[W, T, I]], max_concurrency: int
 ) -> BatchResult[T, I]:
-    semaphore = asyncio.Semaphore(max_concurrency)
+    scheduler = _Scheduler(plans)
+    running = 0
 
-    async def send(chunk: Chunk[W, T, I]) -> Batch[W] | APIError:
-        async with semaphore:
-            try:
-                return await transport.execute(chunk.operation)
-            except APIError as error:
-                return error
+    async def send(request: _Request[W, T, I]) -> None:
+        nonlocal running
+        try:
+            outcome: Batch[W] | APIError = await transport.execute(request.chunk.operation)
+        except APIError as error:
+            outcome = error
+        running -= 1
+        scheduler.record(request, outcome)
+        launch()
 
-    async def run(chunk: Chunk[W, T, I]) -> BatchResult[T, I]:
-        steps = _isolate(chunk)
-        parts = next(steps)
-        while True:
-            outcomes = await _gather(send(part) for part in parts)
-            try:
-                parts = steps.send(outcomes)
-            except StopIteration as done:
-                return cast("BatchResult[T, I]", done.value)
+    def launch() -> None:
+        nonlocal running
+        while running < max_concurrency and (request := scheduler.next()) is not None:
+            running += 1
+            group.create_task(send(request))
 
-    return _merge(await _gather(run(chunk) for chunk in chunks))
-
-
-async def _gather[R](coroutines: Iterable[Coroutine[Any, Any, R]]) -> list[R]:
-    """Run everything, and raise the first exception as is, like the sync client."""
     try:
         async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(coroutine) for coroutine in coroutines]
+            launch()
     except ExceptionGroup as errors:
-        # API errors never get here: they are part of the result.
+        # API errors never get here: they are part of the result. Raise as is, like the sync client.
         raise errors.exceptions[0] from None
-    return [task.result() for task in tasks]
-
-
-def _merge[T, I](results: Sequence[BatchResult[T, I]]) -> BatchResult[T, I]:
-    return BatchResult(
-        [item for result in results for item in result.succeeded],
-        [failure for result in results for failure in result.failed],
-    )
+    return scheduler.result()

@@ -1,6 +1,7 @@
 """Isolation of the inputs that make HubSpot reject a whole request."""
 
 from collections.abc import Callable
+from random import Random
 
 import httpx
 import msgspec
@@ -29,9 +30,13 @@ def contacts(count: int) -> list[Contact]:
     return [Contact(id=str(i), firstname="Jane") for i in range(count)]
 
 
+def sizes(hubspot: FakeHubSpot) -> list[int]:
+    return [len(hubspot.body(index)["inputs"]) for index in range(len(hubspot.requests))]
+
+
 def test_invalid_inputs_are_isolated(client: Client, hubspot: FakeHubSpot) -> None:
     objects = contacts(100)
-    hubspot.script(*[rejecting("42")] * 15)
+    hubspot.script(*[rejecting("42")] * 10)
     result = client.objects(Contact).update_many(objects)
     assert len(result.succeeded) == 99
     [failure] = result.failed
@@ -40,28 +45,55 @@ def test_invalid_inputs_are_isolated(client: Client, hubspot: FakeHubSpot) -> No
     assert [contact.id for contact in objects if contact.changes] == ["42"]
 
 
+def test_inputs_cleared_by_a_search_fill_the_next_requests(client: Client, hubspot: FakeHubSpot) -> None:
+    hubspot.script(*[rejecting("0")] * 11)
+    result = client.objects(Contact).update_many(contacts(150))
+    assert len(result.succeeded) == 149
+    # The culprit is always in the first half. One other input is tried alone, then the 98 others go with the last 50.
+    assert sizes(hubspot) == [100, 50, 25, 13, 7, 4, 2, 1, 1, 100, 48]
+
+
 async def test_async_isolation(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
     objects = contacts(200)
-    hubspot.script(*[rejecting("3", "150")] * 26)
+    hubspot.replies = [rejecting("3", "150")] * 100
     result = await aclient.objects(Contact).update_many(objects)
+    hubspot.replies.clear()
     assert len(result.succeeded) == 198
     assert {failure.inputs for failure in result.failed} == {(objects[3],), (objects[150],)}
+    assert len(hubspot.requests) <= 20
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_every_input_is_accounted_for_once(
+    client: Client, hubspot: FakeHubSpot, sleeps: list[float], seed: int
+) -> None:
+    random = Random(seed)
+    objects = contacts(random.randint(1, 350))
+    bad = {contact.id for contact in objects if random.random() < seed / 100}
+    hubspot.replies = [rejecting(*map(str, bad))] * 1000
+    result = client.objects(Contact).update_many(objects)
+    hubspot.replies.clear()
+    assert {failure.inputs[0].id for failure in result.failed if len(failure.inputs) == 1} == bad
+    assert len(result.failed) == len(bad)
+    assert sorted(contact.id or "" for contact in result.succeeded) == sorted(
+        contact.id or "" for contact in objects if contact.id not in bad
+    )
 
 
 def test_stops_when_nothing_passes(client: Client, hubspot: FakeHubSpot) -> None:
     objects = contacts(100)
-    hubspot.script(*[rejecting(*map(str, range(100)))] * 15)
+    hubspot.script(*[rejecting(*map(str, range(100)))] * 11)
     result = client.objects(Contact).update_many(objects)
     assert result.succeeded == []
-    assert len(result.failed) == 8
-    assert [contact for failure in result.failed for contact in failure.inputs] == objects
+    assert [len(failure.inputs) for failure in result.failed] == [1, 1, 1, 1, 96]
+    assert {contact.id for failure in result.failed for contact in failure.inputs} == {c.id for c in objects}
 
 
 def test_small_batches_are_always_fully_sorted(client: Client, hubspot: FakeHubSpot) -> None:
-    objects = contacts(3)
-    hubspot.script(*[rejecting("0", "1", "2")] * 5)
+    objects = contacts(4)
+    hubspot.script(*[rejecting("0", "1", "2", "3")] * 6)
     result = client.objects(Contact).update_many(objects)
-    assert sorted(len(failure.inputs) for failure in result.failed) == [1, 1, 1]
+    assert [len(failure.inputs) for failure in result.failed] == [1, 1, 1, 1]
 
 
 def test_creations_are_never_sent_again(client: Client, hubspot: FakeHubSpot) -> None:
