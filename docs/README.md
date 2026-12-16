@@ -13,6 +13,7 @@
 
 - [Authentication](authentication.md): OAuth, your own source of tokens, several accounts
 - [Reliability](reliability.md): quotas, retries, errors and timeouts
+- [Webhooks](webhooks.md): check that requests come from HubSpot, and read their events
 - [Any endpoint](raw-requests.md): call what has no dedicated method yet
 - [Migrating from hubspot-api-client](migrating.md)
 - [Architecture](architecture.md): for contributors
