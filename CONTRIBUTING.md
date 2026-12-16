@@ -43,6 +43,12 @@ The tests in `e2e/` check our assumptions on a real account. They are optional, 
 
 3. Run `uv run --env-file .env pytest e2e`. Nothing runs if the key belongs to another account.
 
+The OAuth flow has its own check, as someone has to accept the installation in a browser. Run it when you change `oauth.py`:
+
+1. Deploy the app of `e2e/oauth-app` with the [HubSpot CLI](https://developers.hubspot.com/docs/developer-tooling/local-development/hubspot-cli/install-the-cli): run `hs project upload --account <test account ID>` in that folder.
+2. Copy the client ID and secret from the Auth tab of the app to `.env`, as `HUBSPOT_CLIENT_ID` and `HUBSPOT_CLIENT_SECRET`.
+3. Run `uv run --env-file .env python e2e/oauth_install.py`, and accept the installation in the test account.
+
 ## Conventions
 
 - **Both clients, always.** A method added to `Client` or its resources must exist in the async version with the same parameters. A test checks it.

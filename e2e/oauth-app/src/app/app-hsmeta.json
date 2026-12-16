@@ -1,0 +1,17 @@
+{
+  "uid": "hubwise_e2e",
+  "type": "app",
+  "config": {
+    "name": "hubwise end-to-end tests",
+    "description": "Checks the OAuth flow of hubwise, a Python SDK. For test accounts only.",
+    "distribution": "private",
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": ["http://localhost:3000/callback"],
+      "requiredScopes": ["oauth", "crm.objects.contacts.read"],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": { "fetch": [], "iframe": [], "img": [] }
+  }
+}

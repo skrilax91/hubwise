@@ -65,7 +65,7 @@ hs = Client(auth=app.auth(load_refresh_token(account_id)))  # your code
 Access tokens last 30 minutes. They are renewed a minute before they expire, or as soon as HubSpot refuses them, once for all the threads or tasks that share the client.
 
 - To keep the access token between two runs, pass the whole `OAuthTokens` instead of the refresh token.
-- `app.auth(tokens, on_refresh=save_tokens)` calls your function with the new tokens each time they change. If it raises an exception, the request that needed the token fails with it.
+- `app.auth(tokens, on_refresh=save_tokens)` calls your function with the new tokens each time they change. HubSpot currently keeps the same refresh token, but may send another one. If it raises an exception, the request that needed the token fails with it.
 - If HubSpot refuses to renew the token, for example because the app was uninstalled, you get an `AuthenticationError`. Ask the user to install the app again.
 
 ### Other calls
