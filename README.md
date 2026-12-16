@@ -49,6 +49,7 @@ async with AsyncClient(token) as hs:
 | | |
 | --- | --- |
 | 🎯 **Typed properties** | `lead.score` is an `int`, not a string. Your editor knows it, and so does mypy. |
+| 🪄 **Generated models** | `hubwise models` writes the classes from the properties of your account. |
 | 🔎 **Searches in Python** | Write `Lead.score > 50`. Results are not capped at 10,000. |
 | 📦 **Batches without surprises** | Inputs are split for you, and one invalid record does not block the others. |
 | ✏️ **Minimal updates** | Only the properties you changed are sent. |
@@ -73,7 +74,7 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [x] Access to any endpoint
 - [x] Properties, pipelines and owners
 - [x] OAuth: installation and renewal of the tokens
-- [ ] Command line tool that generates your models from your HubSpot account
+- [x] Command line tool that generates your models from your HubSpot account
 - [ ] Object schemas and lists
 - [ ] Webhook signatures
 - [ ] Files, imports and exports

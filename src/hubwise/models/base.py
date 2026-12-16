@@ -180,7 +180,7 @@ class CrmObject:
             origin: object = get_origin(annotation)
             if origin is not Prop:
                 continue
-            if attribute in _RESERVED:
+            if attribute in RESERVED:
                 raise TypeError(
                     f"{attribute!r} is reserved, declare it as: other_name: Prop[...] = Prop({attribute!r})"
                 )
@@ -274,7 +274,7 @@ class CrmObject:
                 del self._changes[name]
 
 
-_RESERVED = frozenset(
+RESERVED = frozenset(
     {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
 )
 

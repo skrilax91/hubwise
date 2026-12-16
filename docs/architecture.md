@@ -26,6 +26,7 @@ An **operation** is a request and the function that reads its response. Building
 | `models/` | typed records, conversions, filters |
 | `models/schema.py` | properties, pipelines and owners, as HubSpot describes them |
 | `auth.py` | where tokens come from |
+| `cli.py`, `codegen.py` | the `hubwise models` command, and the code it writes |
 | `oauth.py` | OAuth flow and renewal of the tokens |
 | `ratelimit.py`, `retry.py` | decisions only: they return a delay and never sleep |
 | `errors.py` | every exception |
