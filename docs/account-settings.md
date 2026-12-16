@@ -50,8 +50,10 @@ A definition read from one account can be created in another. `create_many` work
 from hubwise import Client, Contact
 
 with Client("source token") as source, Client("target token") as target:
+    existing = {group.name for group in target.properties.list_groups(Contact)}
     for group in source.properties.list_groups(Contact):
-        ...  # create the missing groups with target.properties.create_group(...)
+        if group.name not in existing:
+            target.properties.create_group(Contact, name=group.name, label=group.label)
 
     custom = [item for item in source.properties.list(Contact) if not item.hubspot_defined]
     target.properties.create_many(Contact, custom).raise_for_failures()

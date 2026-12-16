@@ -24,6 +24,7 @@ An **operation** is a request and the function that reads its response. Building
 | `crm/batch.py` | splitting, concurrency, partial failures |
 | `crm/search.py` | paging strategy |
 | `models/` | typed records, conversions, filters |
+| `models/schema.py` | properties, pipelines and owners, as HubSpot describes them |
 | `auth.py` | where tokens come from |
 | `ratelimit.py`, `retry.py` | decisions only: they return a delay and never sleep |
 | `errors.py` | every exception |
