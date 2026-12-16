@@ -151,23 +151,26 @@ def _explicit(hs: Client, types: Iterable[str]) -> list[ObjectSource]:
         name, separator, object_type = argument.rpartition("=")
         if separator and not (name.isidentifier() and object_type):
             raise _Failure(f"{argument!r} is not valid, write it like Car=2-1234567")
-        if name or object_type in STANDARD_NAMES:
+        if object_type in STANDARD_NAMES:
             sources.append(_read(hs, name or STANDARD_NAMES[object_type], object_type))
             continue
         try:
             schema = msgspec.convert(hs.request("GET", f"{_SCHEMAS}/{segment(object_type)}"), _Schema)
         except PermissionDeniedError as error:
-            raise _Failure(
-                f"the token needs the scope {_SCOPE} to find the name of {object_type}. "
-                f"You can also choose it: MyObject={object_type}"
-            ) from error
-        sources.append(_read_custom(hs, schema))
+            if not name:
+                raise _Failure(
+                    f"the token needs the scope {_SCOPE} to find the name of {object_type}. "
+                    f"You can also choose it: MyObject={object_type}"
+                ) from error
+            sources.append(_read(hs, name, object_type))
+        else:
+            sources.append(_read_custom(hs, schema, name))
     return sources
 
 
-def _read_custom(hs: Client, schema: _Schema) -> ObjectSource:
-    # The name of the object is stable, its label is not.
-    return _read(hs, class_name(schema.name), schema.object_type_id, schema.labels.singular or schema.name)
+def _read_custom(hs: Client, schema: _Schema, name: str = "") -> ObjectSource:
+    # HubSpot also accepts "p_" and the name, but fails to find it at times, at least after a creation.
+    return _read(hs, name or class_name(schema.name), schema.object_type_id, schema.labels.singular or schema.name)
 
 
 def _read(hs: Client, name: str, object_type: str, label: str = "") -> ObjectSource:

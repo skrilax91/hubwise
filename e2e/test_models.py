@@ -54,6 +54,35 @@ def test_generated_model(hs: Client, unique: str, trash: Trash, tmp_path: Path) 
     assert {name: getattr(stored, name) for name in values} == values
 
 
+def test_custom_object(hs: Client, unique: str, trash: Trash, tmp_path: Path) -> None:
+    schemas = "/crm-object-schemas/2026-09/schemas"
+    plate = {"name": "plate", "label": "Plate", "type": "string", "fieldType": "text", "hasUniqueValue": True}
+    definition = {
+        "name": unique,
+        "labels": {"singular": "Company car", "plural": "Company cars"},
+        "primaryDisplayProperty": "plate",
+        "requiredProperties": ["plate"],
+        "properties": [plate],
+        "associatedObjects": ["CONTACT"],
+    }
+    object_id = hs.request("POST", schemas, json=definition)["objectTypeId"]
+    trash.call(lambda: hs.request("DELETE", f"{schemas}/{object_id}", params={"archived": "true"}))
+    trash.call(lambda: hs.request("DELETE", f"{schemas}/{object_id}"))
+
+    model = generate(tmp_path / "models.py", f"Car={object_id}").Car
+    assert model.object_type == object_id
+    cars = hs.objects(model)
+    created = cars.create_many([model(plate="A"), model(plate="B")])
+    trash.call(lambda: cars.archive_many(created.succeeded))
+    created.raise_for_failures()
+    assert cars.get("A", key=model.plate).plate == "A"
+
+    contact = hs.objects(Contact).create(Contact(email=f"{unique}@example.com"))
+    trash.add(contact)
+    hs.associations.create_many([(contact, car) for car in created.succeeded]).raise_for_failures()
+    assert {link.to for link in hs.associations.list(contact, model)} == {car.ref for car in created.succeeded}
+
+
 @pytest.mark.parametrize("object_type", ["contacts", "companies", "deals"])
 def test_every_hubspot_property_can_be_read(
     hs: Client, object_type: str, unique: str, trash: Trash, tmp_path: Path

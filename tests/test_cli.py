@@ -56,19 +56,22 @@ def test_no_access_at_all(hubspot: FakeHubSpot, capsys: pytest.CaptureFixture[st
 
 
 def test_chosen_types(hubspot: FakeHubSpot, capsys: pytest.CaptureFixture[str]) -> None:
-    hubspot.script(properties("a"), reply(json=CAR), properties("b"), properties("c"))
-    assert cli.main(["models", "line_items", "car", "Boat=2-2"]) == 0
-    assert hubspot.path(1) == "/crm-object-schemas/2026-09/schemas/car"
+    hubspot.script(properties("a"), reply(json=CAR), properties("b"), reply(json=CAR), properties("c"))
+    assert cli.main(["models", "line_items", "2-1", "Boat=2-1"]) == 0
+    assert hubspot.path(1) == "/crm-object-schemas/2026-09/schemas/2-1"
     code = capsys.readouterr().out
     assert 'class LineItem(CrmObject, object_type="line_items")' in code
     assert 'class Car(CrmObject, object_type="2-1")' in code
-    assert 'class Boat(CrmObject, object_type="2-2")' in code
+    assert 'class Boat(CrmObject, object_type="2-1")' in code
 
 
 def test_custom_object_without_the_scope(hubspot: FakeHubSpot, capsys: pytest.CaptureFixture[str]) -> None:
     hubspot.script(reply(403, FORBIDDEN))
     assert cli.main(["models", "2-1"]) == 1
     assert "MyObject=2-1" in capsys.readouterr().err
+    hubspot.script(reply(403, FORBIDDEN), properties("a"))
+    assert cli.main(["models", "Car=2-1"]) == 0
+    assert 'class Car(CrmObject, object_type="2-1")' in capsys.readouterr().out
 
 
 def test_selection_of_hubspot_properties(hubspot: FakeHubSpot, capsys: pytest.CaptureFixture[str]) -> None:

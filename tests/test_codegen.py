@@ -147,6 +147,14 @@ def test_names_that_python_or_hubwise_use(monkeypatch: pytest.MonkeyPatch) -> No
     }
 
 
+def test_object_type_can_come_from_the_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = load(render([source(prop("plate"))]), monkeypatch)
+    car: Any = type("Car", (module.Car,), {}, object_type="2-99")
+    assert car(id="1").ref.object_type == "2-99"
+    assert car.property_names() == ("plate",)
+    assert module.Car.object_type == "2-1"
+
+
 def test_class_names_do_not_collide(monkeypatch: pytest.MonkeyPatch) -> None:
     sources = [
         source(choice("b", ("x", "X")), name="A", object_type="2-1"),
