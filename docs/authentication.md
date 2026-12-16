@@ -49,23 +49,54 @@ HubSpot then redirects to your `redirect_uri` with a `code` and the same `state`
 if not secrets.compare_digest(query["state"], session["state"]):
     raise PermissionError("this answer does not come from the user we sent to HubSpot")
 tokens = app.exchange(query["code"])
-save(tokens.account_id, tokens.refresh_token)  # your code
+save_tokens(tokens.account_id, tokens)  # your code, see below
 ```
 
 The refresh token gives access to the account: store it like a password. Token sizes vary, so do not limit the length of the column. `tokens.scopes` lists what was granted, as HubSpot drops the optional scopes that an account cannot have.
 
+### Store the tokens
+
+hubwise does not store anything: you choose where the tokens go. Here is an example with a SQL database, where `db` is your connection:
+
+```python
+from datetime import datetime
+
+from hubwise import OAuthTokens
+
+
+def save_tokens(account_id: str, tokens: OAuthTokens) -> None:
+    db.execute(
+        "INSERT INTO hubspot_tokens (account_id, access_token, refresh_token, expires_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT (account_id) DO UPDATE SET access_token = excluded.access_token, "
+        "refresh_token = excluded.refresh_token, expires_at = excluded.expires_at",
+        (account_id, tokens.access_token, tokens.refresh_token, tokens.expires_at.isoformat()),
+    )
+    db.commit()
+
+
+def load_tokens(account_id: str) -> OAuthTokens:
+    access_token, refresh_token, expires_at = db.execute(
+        "SELECT access_token, refresh_token, expires_at FROM hubspot_tokens WHERE account_id = ?", (account_id,)
+    ).fetchone()
+    return OAuthTokens(
+        access_token=access_token, refresh_token=refresh_token, expires_at=datetime.fromisoformat(expires_at)
+    )
+```
+
 ### Use the account
 
 ```python
+from functools import partial
+
 from hubwise import Client
 
-hs = Client(auth=app.auth(load_refresh_token(account_id)))  # your code
+hs = Client(auth=app.auth(load_tokens(account_id), on_refresh=partial(save_tokens, account_id)))
 ```
 
 Access tokens last 30 minutes. They are renewed a minute before they expire, or as soon as HubSpot refuses them, once for all the threads or tasks that share the client.
 
-- To keep the access token between two runs, pass the whole `OAuthTokens` instead of the refresh token.
-- `app.auth(tokens, on_refresh=save_tokens)` calls your function with the new tokens each time they change. HubSpot currently keeps the same refresh token, but may send another one. If it raises an exception, the request that needed the token fails with it.
+- `on_refresh` receives the new tokens each time they change. HubSpot currently keeps the same refresh token, but may send another one. If your function raises an exception, the request that needed the token fails with it.
+- If you only stored the refresh token, `app.auth(refresh_token)` works too. A new access token is then requested each time your program starts.
 - If HubSpot refuses to renew the token, for example because the app was uninstalled, you get an `AuthenticationError`. Ask the user to install the app again.
 
 ### Other calls
