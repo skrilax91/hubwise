@@ -10,6 +10,7 @@ import httpx
 import msgspec
 
 from hubwise._core.operation import Operation, Request
+from hubwise.auth import AsyncTokenProvider, TokenProvider
 from hubwise.errors import (
     APIConnectionError,
     APIStatusError,
@@ -39,11 +40,8 @@ _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 class _Transport:
-    def __init__(self, *, token: str, base_url: str, timeout: float, retry: RetryPolicy) -> None:
-        if not token:
-            raise ValueError("an access token is required")
+    def __init__(self, *, base_url: str, timeout: float, retry: RetryPolicy) -> None:
         self._headers = {
-            "Authorization": f"Bearer {token}",
             "Accept": "application/json",
             "User-Agent": f"hubwise/{version('hubwise')}",
         }
@@ -63,6 +61,11 @@ class _Transport:
             arguments["content"] = msgspec.json.encode(request.json)
             arguments["headers"] = {**self._headers, "Content-Type": "application/json"}
         return arguments
+
+    def _authorize(self, arguments: dict[str, Any], token: str) -> dict[str, Any]:
+        if not token:
+            raise ValueError("the token provider returned an empty token")
+        return {**arguments, "headers": {**arguments["headers"], "Authorization": f"Bearer {token}"}}
 
     def _on_status(self, attempt: int, request: Request, response: httpx.Response) -> float:
         """Return the delay before the next attempt, or raise."""
@@ -86,14 +89,15 @@ class SyncTransport(_Transport):
     def __init__(
         self,
         *,
-        token: str,
+        auth: TokenProvider,
         base_url: str,
         timeout: float,
         retry: RetryPolicy,
         limiter: RateLimiter,
         http_client: httpx.Client | None,
     ) -> None:
-        super().__init__(token=token, base_url=base_url, timeout=timeout, retry=retry)
+        super().__init__(base_url=base_url, timeout=timeout, retry=retry)
+        self._auth = auth
         self._limiter = limiter
         self._owns_http = http_client is None
         self._http = http_client or httpx.Client()
@@ -102,16 +106,22 @@ class SyncTransport(_Transport):
         request = operation.request
         arguments = self._arguments(request)
         attempt = 0
+        renewed = False
         while True:
             if wait := self._limiter.reserve(request.bucket):
                 time.sleep(wait)
+            token = self._auth()
             try:
-                response = self._http.request(**arguments)
+                response = self._http.request(**self._authorize(arguments, token))
             except httpx.RequestError as exc:
                 delay = self._on_failure(attempt, request, exc)
             else:
                 if response.is_success:
                     return operation.decode(response.content)
+                # The token may have expired on the way: try once more if the provider has another one.
+                if response.status_code == 401 and not renewed and self._auth() != token:
+                    renewed = True
+                    continue
                 delay = self._on_status(attempt, request, response)
             time.sleep(delay)
             attempt += 1
@@ -125,14 +135,15 @@ class AsyncTransport(_Transport):
     def __init__(
         self,
         *,
-        token: str,
+        auth: AsyncTokenProvider,
         base_url: str,
         timeout: float,
         retry: RetryPolicy,
         limiter: AsyncRateLimiter,
         http_client: httpx.AsyncClient | None,
     ) -> None:
-        super().__init__(token=token, base_url=base_url, timeout=timeout, retry=retry)
+        super().__init__(base_url=base_url, timeout=timeout, retry=retry)
+        self._auth = auth
         self._limiter = limiter
         self._owns_http = http_client is None
         self._http = http_client or httpx.AsyncClient()
@@ -141,16 +152,22 @@ class AsyncTransport(_Transport):
         request = operation.request
         arguments = self._arguments(request)
         attempt = 0
+        renewed = False
         while True:
             if wait := await self._limiter.areserve(request.bucket):
                 await asyncio.sleep(wait)
+            token = await self._auth()
             try:
-                response = await self._http.request(**arguments)
+                response = await self._http.request(**self._authorize(arguments, token))
             except httpx.RequestError as exc:
                 delay = self._on_failure(attempt, request, exc)
             else:
                 if response.is_success:
                     return operation.decode(response.content)
+                # The token may have expired on the way: try once more if the provider has another one.
+                if response.status_code == 401 and not renewed and await self._auth() != token:
+                    renewed = True
+                    continue
                 delay = self._on_status(attempt, request, response)
             await asyncio.sleep(delay)
             attempt += 1

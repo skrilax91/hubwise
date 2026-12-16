@@ -11,3 +11,4 @@ First version:
 - Associations between records, with labels.
 - Rate limiting and safe retries.
 - Synchronous and asynchronous clients.
+- Fixed access tokens, or a token provider for tokens that expire.

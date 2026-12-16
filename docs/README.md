@@ -10,6 +10,7 @@
 
 **Go further**
 
+- [Authentication](authentication.md): tokens that expire, several accounts
 - [Reliability](reliability.md): quotas, retries, errors and timeouts
 - [Any endpoint](raw-requests.md): call what has no dedicated method yet
 - [Migrating from hubspot-api-client](migrating.md)

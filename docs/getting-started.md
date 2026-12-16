@@ -12,6 +12,8 @@ pip install git+https://github.com/skrilax91/hubwise
 
 Create a private app or a service key in HubSpot, with the scopes of the objects you use, such as `crm.objects.contacts.read`. Keep the token out of your code, for example in an environment variable.
 
+If your token expires, as OAuth tokens do, see [Authentication](authentication.md).
+
 ## First request
 
 ```python
