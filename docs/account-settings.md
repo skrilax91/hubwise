@@ -26,7 +26,7 @@ with Client("token") as hs:
     hs.properties.archive(Contact, "favorite_color")
 ```
 
-See HubSpot's [properties guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) for the valid combinations of `type` and `field_type`.
+See HubSpot's [properties guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) for the valid combinations of `type` and `field_type`. A `bool` property needs two options, with the values `"true"` and `"false"`.
 
 > [!WARNING]
 > To add an option, pass the existing ones too. HubSpot overwrites the fields it receives, so an option you leave out may be lost.
@@ -84,6 +84,9 @@ with Client("token") as hs:
 - `update_stage` always needs `metadata`, even to change only the label.
 
 Deleting a pipeline or a stage that records still use raises `BadRequestError`. Move the records first, or pass `force=True` to delete it anyway.
+
+> [!WARNING]
+> Do not rely on this protection right after assigning records. HubSpot takes several seconds to notice them, and accepts the deletion in the meantime.
 
 ## Owners
 

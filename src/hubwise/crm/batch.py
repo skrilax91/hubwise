@@ -58,13 +58,14 @@ class Chunk[W, T, I]:
     locate: Callable[[ItemError], Iterable[I]]
 
     def resolve(self, batch: Batch[W]) -> BatchResult[T, I]:
+        succeeded = list(self.succeeded(batch))
         failed = [
             BatchFailure(
                 message=error.message, inputs=tuple(self.locate(error)), category=error.category, context=error.context
             )
             for error in batch.errors
         ]
-        return BatchResult(list(self.succeeded(batch)), failed)
+        return BatchResult(succeeded, failed)
 
     def reject(self, error: APIError) -> BatchResult[T, I]:
         category = getattr(error, "category", None)

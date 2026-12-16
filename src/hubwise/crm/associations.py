@@ -111,16 +111,21 @@ class _PairTracker:
 
     def __init__(self, pairs: dict[tuple[str, str], Pair]) -> None:
         self._pairs = pairs
+        self._unaccounted: list[Pair] = []
 
     def succeeded(self, batch: Batch[dict[str, Any]]) -> list[Pair]:
         # The same link comes back once per direction or type, hence the deduplication.
         found = dict.fromkeys(_result_ids(result) for result in batch.results)
+        if len(batch.errors) == 1:
+            self._unaccounted = [pair for ids, pair in self._pairs.items() if ids not in found]
         return [self._pairs[ids] for ids in found if ids in self._pairs]
 
     def locate(self, error: ItemError) -> list[Pair]:
         sources = _as_strings(error.context.get("fromObjectId"))
         targets = _as_strings(error.context.get("toObjectId"))
-        return [self._pairs[ids] for ids in zip(sources, targets, strict=False) if ids in self._pairs]
+        located = [self._pairs[ids] for ids in zip(sources, targets, strict=False) if ids in self._pairs]
+        # HubSpot often omits the IDs. A lone error can only be about the pairs that did not succeed.
+        return located or self._unaccounted
 
 
 class Associations:

@@ -34,8 +34,8 @@ class Car(CrmObject, object_type="cars"):
         ("weight", 1.5, "1.5"),
         ("sold", True, "true"),
         ("sold", False, "false"),
-        ("built_on", date(2026, 3, 1), "2026-03-01"),
-        ("seen_at", datetime(2026, 3, 1, 12, tzinfo=UTC), "2026-03-01T12:00:00.000Z"),
+        ("built_on", date(2026, 3, 1), "1772323200000"),
+        ("seen_at", datetime(2026, 3, 1, 12, tzinfo=UTC), "1772366400000"),
         ("color", Color.RED, "red"),
         ("options", [Color.RED, Color.BLUE], "red;blue"),
     ],
@@ -70,7 +70,7 @@ def test_undecodable_value_names_the_property(name: str, raw: str) -> None:
 
 def test_datetimes_are_converted_to_utc_and_naive_ones_rejected() -> None:
     car = Car(seen_at=datetime(2026, 3, 1, 14, tzinfo=timezone(timedelta(hours=2))))
-    assert car["seen_at"] == "2026-03-01T12:00:00.000Z"
+    assert car["seen_at"] == "1772366400000"
     with pytest.raises(ValueError, match="naive"):
         car.seen_at = datetime(2026, 3, 1)
 
@@ -86,6 +86,16 @@ def test_changes_are_tracked_by_value() -> None:
     car.plate = None
     assert car.changes == {"plate": None}
     assert car.properties == {"plate": None, "price": None}
+
+
+def test_same_value_written_differently_is_not_a_change() -> None:
+    car = Car(id="1")
+    car._values = {"seen_at": "2026-03-01T12:00:00Z", "built_on": "2026-03-01", "number_of_seats": "5.0", "price": "x"}
+    car.seats = 4
+    car.seen_at, car.built_on, car.seats = datetime(2026, 3, 1, 12, tzinfo=UTC), date(2026, 3, 1), 5
+    assert car.changes == {}
+    car.price = Decimal(2)  # the stored value is unreadable, so it is replaced
+    assert car.changes == {"price": "2"}
 
 
 def test_subclass_adds_properties() -> None:
