@@ -1,6 +1,5 @@
 """Entry points of the library."""
 
-import re
 from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, Self
@@ -9,6 +8,7 @@ import httpx
 
 from hubwise._core.operation import Operation, Request, decode_json
 from hubwise._core.transport import AsyncTransport, SyncTransport
+from hubwise._core.version import BASE_URL, DEFAULT_API_VERSION, check_version
 from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
 from hubwise.crm.associations import Associations, AsyncAssociations
 from hubwise.crm.objects import AsyncObjects, Objects
@@ -20,10 +20,6 @@ from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, Rat
 from hubwise.retry import RetryPolicy
 
 __all__ = ["DEFAULT_API_VERSION", "AsyncClient", "Client"]
-
-DEFAULT_API_VERSION = "2026-09"
-_BASE_URL = "https://api.hubapi.com"
-_VERSION_FORMAT = re.compile(r"\d{4}-\d{2}(-beta)?")
 
 
 class Client:
@@ -38,13 +34,13 @@ class Client:
         *,
         auth: TokenProvider | None = None,
         api_version: str = DEFAULT_API_VERSION,
-        base_url: str = _BASE_URL,
+        base_url: str = BASE_URL,
         timeout: float = 30.0,
         retry: RetryPolicy | None = None,
         rate_limiter: RateLimiter | None = None,
         http_client: httpx.Client | None = None,
     ) -> None:
-        self.api_version = _check_version(api_version)
+        self.api_version = check_version(api_version)
         self._transport = SyncTransport(
             auth=token_provider(token, auth),
             base_url=base_url,
@@ -103,7 +99,7 @@ class AsyncClient:
         *,
         auth: AsyncTokenProvider | None = None,
         api_version: str = DEFAULT_API_VERSION,
-        base_url: str = _BASE_URL,
+        base_url: str = BASE_URL,
         timeout: float = 30.0,
         retry: RetryPolicy | None = None,
         rate_limiter: AsyncRateLimiter | None = None,
@@ -112,7 +108,7 @@ class AsyncClient:
     ) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be at least 1")
-        self.api_version = _check_version(api_version)
+        self.api_version = check_version(api_version)
         self._max_concurrency = max_concurrency
         self._transport = AsyncTransport(
             auth=async_token_provider(token, auth),
@@ -158,12 +154,6 @@ class AsyncClient:
         self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
     ) -> None:
         await self.close()
-
-
-def _check_version(api_version: str) -> str:
-    if not _VERSION_FORMAT.fullmatch(api_version):
-        raise ValueError(f"invalid API version {api_version!r}, expected something like '2026-09'")
-    return api_version
 
 
 def _raw(

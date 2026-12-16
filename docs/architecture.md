@@ -26,11 +26,12 @@ An **operation** is a request and the function that reads its response. Building
 | `models/` | typed records, conversions, filters |
 | `models/schema.py` | properties, pipelines and owners, as HubSpot describes them |
 | `auth.py` | where tokens come from |
+| `oauth.py` | OAuth flow and renewal of the tokens |
 | `ratelimit.py`, `retry.py` | decisions only: they return a delay and never sleep |
 | `errors.py` | every exception |
 | `_core/` | private: transports, operations, shapes of HubSpot's JSON |
 
-Dependencies go one way: `client` → `crm` → `models` and `_core`.
+Dependencies go one way: `client` → `crm` → `models` and `_core`. `oauth` only uses `_core`.
 
 ## Add a resource
 

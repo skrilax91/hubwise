@@ -40,6 +40,7 @@ from hubwise.models import (
     Team,
     Ticket,
 )
+from hubwise.oauth import AsyncOAuthApp, OAuthApp, OAuthTokens, TokenInfo
 from hubwise.ratelimit import AsyncRateLimiter, InMemoryRateLimiter, RateLimiter, RateLimits
 from hubwise.retry import RetryPolicy
 
@@ -53,6 +54,7 @@ __all__ = [
     "Association",
     "AssociationType",
     "AsyncClient",
+    "AsyncOAuthApp",
     "AsyncRateLimiter",
     "AsyncTokenProvider",
     "AuthenticationError",
@@ -70,6 +72,8 @@ __all__ = [
     "HubwiseError",
     "InMemoryRateLimiter",
     "NotFoundError",
+    "OAuthApp",
+    "OAuthTokens",
     "ObjectRef",
     "Owner",
     "PermissionDeniedError",
@@ -90,5 +94,6 @@ __all__ = [
     "Sort",
     "Team",
     "Ticket",
+    "TokenInfo",
     "TokenProvider",
 ]

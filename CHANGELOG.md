@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `OAuthApp` and `AsyncOAuthApp`: install an app in HubSpot accounts, and renew their tokens automatically.
+
 ## 0.1.0 (2026-12-16)
 
 First version:

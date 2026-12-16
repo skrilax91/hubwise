@@ -72,9 +72,10 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [x] Associations, with labels
 - [x] Access to any endpoint
 - [x] Properties, pipelines and owners
+- [x] OAuth: installation and renewal of the tokens
 - [ ] Command line tool that generates your models from your HubSpot account
 - [ ] Object schemas and lists
-- [ ] Webhook signatures and OAuth
+- [ ] Webhook signatures
 - [ ] Files, imports and exports
 - [ ] Rate limiter shared between processes, with Redis
 

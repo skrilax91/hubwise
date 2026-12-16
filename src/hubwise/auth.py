@@ -1,12 +1,21 @@
 """Where access tokens come from."""
 
+from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 
-__all__ = ["AsyncTokenProvider", "TokenProvider", "async_token_provider", "token_provider"]
+__all__ = ["AsyncTokenProvider", "Renewable", "TokenProvider", "async_token_provider", "token_provider"]
 
 # Called before every request, so implementations should cache the token until it is about to expire.
 type TokenProvider = Callable[[], str]
 type AsyncTokenProvider = Callable[[], Awaitable[str]]
+
+
+class Renewable(ABC):
+    """A token provider that can get another token before the end of the current one."""
+
+    @abstractmethod
+    def invalidate(self, token: str) -> None:
+        """Forget ``token``, which HubSpot refused, if it is still the current one."""
 
 
 def token_provider(token: str | None, auth: TokenProvider | None) -> TokenProvider:
