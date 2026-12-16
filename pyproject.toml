@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hubwise"
+version = "0.1.0.dev0"
+description = "A typed, fast, object-oriented Python SDK for HubSpot's date-versioned APIs. Unofficial."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+authors = [{ name = "hubwise contributors" }]
+keywords = ["hubspot", "crm", "sdk", "api", "async"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+dependencies = ["httpx>=0.28,<1", "msgspec>=0.20,<1"]
+
+[project.urls]
+Homepage = "https://github.com/skrilax91/hubwise"
+Documentation = "https://github.com/skrilax91/hubwise/tree/main/docs"
+Issues = "https://github.com/skrilax91/hubwise/issues"
+Changelog = "https://github.com/skrilax91/hubwise/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = ["mypy>=1.19", "pytest>=9", "pytest-asyncio>=1.3", "pytest-cov>=7", "ruff>=0.14"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hubwise"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs/*.md", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ANN", "ASYNC", "C4", "RET"]
+ignore = ["ANN401"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "examples"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--strict-markers --strict-config"
+filterwarnings = ["error"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["hubwise"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+exclude_also = ["@overload", "\\.\\.\\.$"]

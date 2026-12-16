@@ -1,0 +1,412 @@
+"""Reading and writing CRM records."""
+
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from itertools import batched
+from typing import Any
+from uuid import uuid4
+
+from hubwise._core.operation import Operation, Request, decoder, discard, segment
+from hubwise._core.transport import AsyncTransport, SyncTransport
+from hubwise._core.wire import Batch, ItemError, Page, Record
+from hubwise.crm.batch import BatchResult, Chunk, arun_chunks, run_chunks
+from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
+from hubwise.models.base import CrmObject, Prop, encode_changes
+from hubwise.models.filters import Filter, Sort
+
+__all__ = ["AsyncObjects", "Objects"]
+
+type Key = Prop[Any] | str
+
+_BATCH_SIZE = 100
+_LIST_PAGE_SIZE = 100
+
+_decode_record = decoder(Record)
+_decode_page = decoder(Page[Record])
+_decode_batch = decoder(Batch[Record])
+
+
+def _decode_empty_batch(content: bytes) -> Batch[Record]:
+    return _decode_batch(content) if content else Batch()
+
+
+class ObjectOperations[M: CrmObject]:
+    """Builds the operations of one object type. Shared by both clients, performs no I/O."""
+
+    def __init__(self, model: type[M], api_version: str) -> None:
+        if not model.object_type:
+            raise TypeError(f"{model.__name__} must declare an object_type")
+        self.model = model
+        self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
+        self._properties = model.property_names()
+
+    def get(self, id: str, key: Key | None) -> Operation[M]:
+        params = {"properties": ",".join(self._properties)}
+        if key is not None:
+            params["idProperty"] = _key_name(key)
+        return Operation(Request(method="GET", path=self._record_path(id), params=params), self._decode)
+
+    def list_page(self, after: str | None, limit: int) -> Operation[Page[Record]]:
+        params = {"properties": ",".join(self._properties), "limit": str(limit)}
+        if after is not None:
+            params["after"] = after
+        return Operation(Request(method="GET", path=self._path, params=params), _decode_page)
+
+    def search_page(self, plan: SearchPlan, cursor: SearchCursor, limit: int) -> Operation[Page[Record]]:
+        request = Request(
+            method="POST",
+            path=f"{self._path}/search",
+            json=plan.body(cursor, limit),
+            bucket="search",
+            idempotent=True,
+        )
+        return Operation(request, _decode_page)
+
+    def plan(self, filters: Sequence[Filter], query: str | None, sort: Sort | None) -> SearchPlan:
+        return SearchPlan.build(filters, properties=self._properties, query=query, sort=sort)
+
+    def create(self, obj: M) -> Operation[M]:
+        _require_new(obj)
+        sent = obj.changes
+        request = Request(method="POST", path=self._path, json={"properties": encode_changes(sent)})
+        return Operation(request, _absorber(obj, sent))
+
+    def update(self, obj: M) -> Operation[M]:
+        sent = obj.changes
+        request = Request(method="PATCH", path=self._record_path(obj.ref.id), json={"properties": encode_changes(sent)})
+        return Operation(request, _absorber(obj, sent))
+
+    def archive(self, target: M | str) -> Operation[None]:
+        return Operation(Request(method="DELETE", path=self._record_path(_id(target))), discard)
+
+    def get_many(self, ids: Iterable[str], key: Key | None) -> Iterator[Chunk[Record, M, str]]:
+        for group in batched(dict.fromkeys(ids), _BATCH_SIZE, strict=False):
+            body: dict[str, Any] = {
+                "inputs": [{"id": id} for id in group],
+                "properties": list(self._properties),
+                "propertiesWithHistory": [],
+            }
+            if key is not None:
+                body["idProperty"] = _key_name(key)
+            yield Chunk(
+                inputs=group,
+                operation=self._batch("read", body, idempotent=True),
+                succeeded=lambda batch: map(self.model._from_record, batch.results),
+                locate=_by_id(group),
+            )
+
+    def create_many(self, objects: Iterable[M]) -> Iterator[Chunk[Record, M, M]]:
+        items = list(objects)
+        for obj in items:
+            _require_new(obj)
+        return self._write_many("create", items, lambda obj: {"associations": []}, idempotent=False)
+
+    def update_many(self, objects: Iterable[M]) -> Iterator[Chunk[Record, M, M]]:
+        items = list(objects)
+        bodies = {id(obj): {"id": obj.ref.id} for obj in items}
+        return self._write_many("update", items, lambda obj: bodies[id(obj)], idempotent=True)
+
+    def upsert_many(self, objects: Iterable[M], key: Key) -> Iterator[Chunk[Record, M, M]]:
+        name = _key_name(key)
+        items = list(objects)
+        for obj in items:
+            if not obj[name]:
+                raise ValueError(f"{obj!r} has no value for the key {name!r}")
+        return self._write_many("upsert", items, lambda obj: {"id": obj[name], "idProperty": name}, idempotent=True)
+
+    def archive_many(self, targets: Iterable[M | str]) -> Iterator[Chunk[Record, str, str]]:
+        for group in batched(dict.fromkeys(map(_id, targets)), _BATCH_SIZE, strict=False):
+            locate = _by_id(group)
+            yield Chunk(
+                inputs=group,
+                operation=self._batch("archive", {"inputs": [{"id": id} for id in group]}, idempotent=True),
+                succeeded=lambda batch, group=group, locate=locate: _without_failed(group, batch, locate),  # type: ignore[misc]
+                locate=locate,
+            )
+
+    def _write_many(
+        self, action: str, objects: Iterable[M], identify: Any, *, idempotent: bool
+    ) -> Iterator[Chunk[Record, M, M]]:
+        for group in batched(objects, _BATCH_SIZE, strict=False):
+            # HubSpot only reports errors per input when each one carries a unique trace ID.
+            pending = {uuid4().hex: (obj, obj.changes) for obj in group}
+            inputs = [
+                {**identify(obj), "properties": encode_changes(sent), "objectWriteTraceId": trace_id}
+                for trace_id, (obj, sent) in pending.items()
+            ]
+            tracker = _WriteTracker(self.model, pending)
+            yield Chunk(
+                inputs=group,
+                operation=self._batch(action, {"inputs": inputs}, idempotent=idempotent),
+                succeeded=tracker.succeeded,
+                locate=tracker.locate,
+            )
+
+    def _batch(self, action: str, body: dict[str, Any], *, idempotent: bool) -> Operation[Batch[Record]]:
+        request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
+        return Operation(request, _decode_empty_batch)
+
+    def _record_path(self, id: str) -> str:
+        return f"{self._path}/{segment(id)}"
+
+    def _decode(self, content: bytes) -> M:
+        return self.model._from_record(_decode_record(content))
+
+
+class _WriteTracker[M: CrmObject]:
+    """Links the records and errors of a batch response to the objects that were sent."""
+
+    def __init__(self, model: type[M], pending: Mapping[str, tuple[M, Mapping[str, str | None]]]) -> None:
+        self._model = model
+        self._by_trace = pending
+        self._by_id = {obj.id: (obj, sent) for obj, sent in pending.values() if obj.id is not None}
+
+    def succeeded(self, batch: Batch[Record]) -> Iterator[M]:
+        for record in batch.results:
+            match = self._by_trace.get(record.object_write_trace_id or "") or self._by_id.get(record.id)
+            if match is None:
+                yield self._model._from_record(record)
+            else:
+                obj, sent = match
+                obj._absorb(record, sent)
+                yield obj
+
+    def locate(self, error: ItemError) -> Iterator[M]:
+        for trace_id in _strings(error.context.get("objectWriteTraceId")):
+            if trace_id in self._by_trace:
+                yield self._by_trace[trace_id][0]
+                return
+        for id in _error_ids(error):
+            if id in self._by_id:
+                yield self._by_id[id][0]
+
+
+class Objects[M: CrmObject]:
+    """Records of one type. Get it from :meth:`hubwise.Client.objects`."""
+
+    def __init__(self, transport: SyncTransport, model: type[M], api_version: str) -> None:
+        self._transport = transport
+        self._ops = ObjectOperations(model, api_version)
+
+    def get(self, id: str, *, key: Key | None = None) -> M:
+        """Fetch a record by ID, or by the value of a unique property given as ``key``."""
+        return self._transport.execute(self._ops.get(id, key))
+
+    def list(self, *, limit: int | None = None) -> Iterator[M]:
+        """Iterate over all records, fetching pages as needed."""
+        after: str | None = None
+        remaining = _remaining(limit)
+        while remaining:
+            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            yield from map(self._ops.model._from_record, page.results)
+            remaining -= len(page.results)
+            after = page.after
+            if after is None:
+                return
+
+    def search(
+        self, *filters: Filter, query: str | None = None, sort: Sort | None = None, limit: int | None = None
+    ) -> Iterator[M]:
+        """Iterate over the records matching every filter.
+
+        Leave ``sort`` empty to go past 10,000 results and to safely modify records while iterating.
+        """
+        return self._search(self._ops.plan(filters, query, sort), limit)
+
+    def _search(self, plan: SearchPlan, limit: int | None) -> Iterator[M]:
+        cursor: SearchCursor | None = SearchCursor()
+        remaining = _remaining(limit)
+        while cursor and remaining:
+            page = self._transport.execute(self._ops.search_page(plan, cursor, int(min(remaining, MAX_PAGE_SIZE))))
+            yield from map(self._ops.model._from_record, page.results)
+            remaining -= len(page.results)
+            cursor = plan.advance(page) if remaining else None
+
+    def count(self, *filters: Filter, query: str | None = None) -> int:
+        """Count the records matching every filter, without fetching them."""
+        plan = self._ops.plan(filters, query, None)
+        return self._transport.execute(self._ops.search_page(plan, SearchCursor(), 1)).total or 0
+
+    def create(self, obj: M) -> M:
+        """Create a record. ``obj`` receives its ID and is returned."""
+        return self._transport.execute(self._ops.create(obj))
+
+    def update(self, obj: M) -> M:
+        """Send the changes of ``obj``, and only them. Does nothing when there are none."""
+        operation = self._ops.update(obj)
+        return self._transport.execute(operation) if obj.changes else obj
+
+    def archive(self, target: M | str) -> None:
+        """Move a record to the recycle bin."""
+        self._transport.execute(self._ops.archive(target))
+
+    def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
+        """Fetch records by ID, or by the value of a unique property given as ``key``."""
+        return run_chunks(self._transport, self._ops.get_many(ids, key))
+
+    def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
+        """Create records in batches."""
+        return run_chunks(self._transport, self._ops.create_many(objects))
+
+    def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
+        """Send the changes of each object in batches. Unchanged objects are skipped."""
+        changed, unchanged = _split_changed(objects)
+        result = run_chunks(self._transport, self._ops.update_many(changed))
+        result.succeeded.extend(unchanged)
+        return result
+
+    def upsert_many(self, objects: Iterable[M], *, key: Key) -> BatchResult[M, M]:
+        """Create or update records, matched on the unique property ``key``."""
+        return run_chunks(self._transport, self._ops.upsert_many(objects, key))
+
+    def archive_many(self, targets: Iterable[M | str]) -> BatchResult[str, str]:
+        """Move records to the recycle bin in batches."""
+        return run_chunks(self._transport, self._ops.archive_many(targets))
+
+
+class AsyncObjects[M: CrmObject]:
+    """Records of one type. Get it from :meth:`hubwise.AsyncClient.objects`."""
+
+    def __init__(self, transport: AsyncTransport, model: type[M], api_version: str, max_concurrency: int) -> None:
+        self._transport = transport
+        self._ops = ObjectOperations(model, api_version)
+        self._max_concurrency = max_concurrency
+
+    async def get(self, id: str, *, key: Key | None = None) -> M:
+        """Fetch a record by ID, or by the value of a unique property given as ``key``."""
+        return await self._transport.execute(self._ops.get(id, key))
+
+    async def list(self, *, limit: int | None = None) -> AsyncIterator[M]:
+        """Iterate over all records, fetching pages as needed."""
+        after: str | None = None
+        remaining = _remaining(limit)
+        while remaining:
+            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            for record in page.results:
+                yield self._ops.model._from_record(record)
+            remaining -= len(page.results)
+            after = page.after
+            if after is None:
+                return
+
+    def search(
+        self, *filters: Filter, query: str | None = None, sort: Sort | None = None, limit: int | None = None
+    ) -> AsyncIterator[M]:
+        """Iterate over the records matching every filter.
+
+        Leave ``sort`` empty to go past 10,000 results and to safely modify records while iterating.
+        """
+        return self._search(self._ops.plan(filters, query, sort), limit)
+
+    async def _search(self, plan: SearchPlan, limit: int | None) -> AsyncIterator[M]:
+        cursor: SearchCursor | None = SearchCursor()
+        remaining = _remaining(limit)
+        while cursor and remaining:
+            page = await self._transport.execute(
+                self._ops.search_page(plan, cursor, int(min(remaining, MAX_PAGE_SIZE)))
+            )
+            for record in page.results:
+                yield self._ops.model._from_record(record)
+            remaining -= len(page.results)
+            cursor = plan.advance(page) if remaining else None
+
+    async def count(self, *filters: Filter, query: str | None = None) -> int:
+        """Count the records matching every filter, without fetching them."""
+        plan = self._ops.plan(filters, query, None)
+        return (await self._transport.execute(self._ops.search_page(plan, SearchCursor(), 1))).total or 0
+
+    async def create(self, obj: M) -> M:
+        """Create a record. ``obj`` receives its ID and is returned."""
+        return await self._transport.execute(self._ops.create(obj))
+
+    async def update(self, obj: M) -> M:
+        """Send the changes of ``obj``, and only them. Does nothing when there are none."""
+        operation = self._ops.update(obj)
+        return await self._transport.execute(operation) if obj.changes else obj
+
+    async def archive(self, target: M | str) -> None:
+        """Move a record to the recycle bin."""
+        await self._transport.execute(self._ops.archive(target))
+
+    async def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
+        """Fetch records by ID, or by the value of a unique property given as ``key``."""
+        return await arun_chunks(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
+
+    async def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
+        """Create records in concurrent batches."""
+        return await arun_chunks(self._transport, self._ops.create_many(objects), self._max_concurrency)
+
+    async def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
+        """Send the changes of each object in concurrent batches. Unchanged objects are skipped."""
+        changed, unchanged = _split_changed(objects)
+        result = await arun_chunks(self._transport, self._ops.update_many(changed), self._max_concurrency)
+        result.succeeded.extend(unchanged)
+        return result
+
+    async def upsert_many(self, objects: Iterable[M], *, key: Key) -> BatchResult[M, M]:
+        """Create or update records, matched on the unique property ``key``."""
+        return await arun_chunks(self._transport, self._ops.upsert_many(objects, key), self._max_concurrency)
+
+    async def archive_many(self, targets: Iterable[M | str]) -> BatchResult[str, str]:
+        """Move records to the recycle bin in concurrent batches."""
+        return await arun_chunks(self._transport, self._ops.archive_many(targets), self._max_concurrency)
+
+
+def _absorber[M: CrmObject](obj: M, sent: Mapping[str, str | None]) -> Any:
+    def decode(content: bytes) -> M:
+        obj._absorb(_decode_record(content), sent)
+        return obj
+
+    return decode
+
+
+def _remaining(limit: int | None) -> float:
+    if limit is None:
+        return float("inf")
+    if limit < 0:
+        raise ValueError("limit must be positive")
+    return limit
+
+
+def _key_name(key: Key) -> str:
+    return key if isinstance(key, str) else key.name
+
+
+def _id(target: CrmObject | str) -> str:
+    return target if isinstance(target, str) else target.ref.id
+
+
+def _require_new(obj: CrmObject) -> None:
+    if obj.id is not None:
+        raise ValueError(f"{obj!r} already has an id: use update instead of create")
+
+
+def _split_changed[M: CrmObject](objects: Iterable[M]) -> tuple[list[M], list[M]]:
+    changed: list[M] = []
+    unchanged: list[M] = []
+    for obj in objects:
+        (changed if obj.changes else unchanged).append(obj)
+    return changed, unchanged
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    return [] if value is None else [str(value)]
+
+
+def _error_ids(error: ItemError) -> list[str]:
+    return [*_strings(error.context.get("ids")), *_strings(error.context.get("id")), *_strings(error.id)]
+
+
+def _by_id(group: Sequence[str]) -> Any:
+    known = frozenset(group)
+
+    def locate(error: ItemError) -> list[str]:
+        return [id for id in dict.fromkeys(_error_ids(error)) if id in known]
+
+    return locate
+
+
+def _without_failed(group: Sequence[str], batch: Batch[Record], locate: Any) -> list[str]:
+    failed = {id for error in batch.errors for id in locate(error)}
+    return [id for id in group if id not in failed]

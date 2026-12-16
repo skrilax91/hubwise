@@ -1,0 +1,16 @@
+# Documentation
+
+**Learn**
+
+1. [Getting started](getting-started.md): install, authenticate, make a first request
+2. [Models](models.md): declare the properties you need, custom objects included
+3. [Searching](search.md): filters, sorting, large result sets
+4. [Batches](batches.md): write many records and handle partial failures
+5. [Associations](associations.md): link records together
+
+**Go further**
+
+- [Reliability](reliability.md): quotas, retries, errors and timeouts
+- [Any endpoint](raw-requests.md): call what has no dedicated method yet
+- [Migrating from hubspot-api-client](migrating.md)
+- [Architecture](architecture.md): for contributors

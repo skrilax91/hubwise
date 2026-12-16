@@ -1,0 +1,268 @@
+"""Typed CRM records with change tracking."""
+
+import annotationlib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, get_origin, overload, override
+
+from hubwise.errors import PropertyDecodeError
+from hubwise.models.codecs import Codec, codec_for
+from hubwise.models.filters import Condition, Filter, Sort
+
+if TYPE_CHECKING:
+    from hubwise._core.wire import Record
+
+__all__ = ["CrmObject", "ObjectRef", "Prop"]
+
+
+@dataclass(frozen=True, slots=True)
+class ObjectRef:
+    """Points to a CRM record without loading it."""
+
+    object_type: str
+    id: str
+
+
+class Prop[T]:
+    """A HubSpot property declared on a model.
+
+    On an instance it reads and writes a value. On the class it builds search filters.
+    """
+
+    def __init__(self, name: str = "") -> None:
+        self.name = name
+        self._codec: Codec | None = None
+
+    def _bind(self, attribute: str, type_: Any) -> None:
+        self.name = self.name or attribute
+        self._codec = codec_for(type_)
+
+    @property
+    def codec(self) -> Codec:
+        if self._codec is None:
+            raise TypeError("a property must be declared in a CrmObject class, with a Prop[...] annotation")
+        return self._codec
+
+    @overload
+    def __get__(self, instance: None, owner: type[CrmObject]) -> Self: ...
+    @overload
+    def __get__(self, instance: CrmObject, owner: type[CrmObject]) -> T | None: ...
+    def __get__(self, instance: CrmObject | None, owner: type[CrmObject]) -> Self | T | None:
+        if instance is None:
+            return self
+        raw = instance[self.name]
+        if not raw:
+            return None
+        try:
+            return cast("T", self.codec.decode(raw))
+        except (ValueError, ArithmeticError) as exc:
+            raise PropertyDecodeError(f"{owner.__name__}: cannot read property {self.name!r}: {exc}") from exc
+
+    def __set__(self, instance: CrmObject, value: T | None) -> None:
+        instance[self.name] = None if value is None else self.codec.encode(value)
+
+    __hash__ = object.__hash__
+
+    @override
+    def __eq__(self, other: T) -> Filter:  # type: ignore[override]
+        return self._compare("EQ", other)
+
+    @override
+    def __ne__(self, other: T) -> Filter:  # type: ignore[override]
+        return self._compare("NEQ", other)
+
+    def __lt__(self, other: T) -> Filter:
+        return self._compare("LT", other)
+
+    def __le__(self, other: T) -> Filter:
+        return self._compare("LTE", other)
+
+    def __gt__(self, other: T) -> Filter:
+        return self._compare("GT", other)
+
+    def __ge__(self, other: T) -> Filter:
+        return self._compare("GTE", other)
+
+    def between(self, low: T, high: T) -> Filter:
+        """Match values from ``low`` to ``high``, both included."""
+        encode = self.codec.encode_filter
+        return self._filter("BETWEEN", value=encode(low), high_value=encode(high))
+
+    def in_(self, values: Iterable[T]) -> Filter:
+        """Match any of ``values``. For text properties, HubSpot requires them in lowercase."""
+        return self._filter("IN", values=self._encode_all(values))
+
+    def not_in(self, values: Iterable[T]) -> Filter:
+        """Match none of ``values``. For text properties, HubSpot requires them in lowercase."""
+        return self._filter("NOT_IN", values=self._encode_all(values))
+
+    def is_known(self) -> Filter:
+        """Match records that have a value."""
+        return self._filter("HAS_PROPERTY")
+
+    def is_unknown(self) -> Filter:
+        """Match records that have no value."""
+        return self._filter("NOT_HAS_PROPERTY")
+
+    def contains(self, token: str) -> Filter:
+        """Match a word. ``*`` is a wildcard, as in ``*@example.com``."""
+        return self._filter("CONTAINS_TOKEN", value=token)
+
+    def not_contains(self, token: str) -> Filter:
+        """Exclude a word. ``*`` is a wildcard."""
+        return self._filter("NOT_CONTAINS_TOKEN", value=token)
+
+    def asc(self) -> Sort:
+        """Sort by this property, lowest first."""
+        return Sort(self.name, "ASCENDING")
+
+    def desc(self) -> Sort:
+        """Sort by this property, highest first."""
+        return Sort(self.name, "DESCENDING")
+
+    def _encode_all(self, values: Iterable[T]) -> tuple[str, ...]:
+        encoded = tuple(self.codec.encode_filter(value) for value in values)
+        if not encoded:
+            raise ValueError("at least one value is required")
+        return encoded
+
+    def _compare(self, operator: str, value: T) -> Filter:
+        if value is None:
+            raise TypeError("compare with is_known() or is_unknown() instead of None")
+        return self._filter(operator, value=self.codec.encode_filter(value))
+
+    def _filter(
+        self,
+        operator: str,
+        *,
+        value: str | None = None,
+        high_value: str | None = None,
+        values: tuple[str, ...] | None = None,
+    ) -> Filter:
+        return Filter(((Condition(self.name, operator, value, high_value, values),),))
+
+
+class CrmObject:
+    """Base class of CRM records.
+
+    Declare the properties you need. They are the only ones requested from HubSpot::
+
+        class Car(CrmObject, object_type="cars"):
+            plate: Prop[str]
+            seats: Prop[int] = Prop("number_of_seats")
+
+    Attributes never trigger a request. Changes are recorded and sent by ``update``.
+    """
+
+    object_type: ClassVar[str] = ""
+    _props: ClassVar[Mapping[str, Prop[Any]]] = MappingProxyType({})
+
+    id: str | None
+    created_at: datetime | None
+    updated_at: datetime | None
+    archived: bool
+    _values: dict[str, str | None]
+    _changes: dict[str, str | None]
+
+    def __init_subclass__(cls, *, object_type: str | None = None, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if object_type is not None:
+            cls.object_type = object_type
+        own: dict[str, Prop[Any]] = {}
+        for attribute, annotation in annotationlib.get_annotations(cls, eval_str=True).items():
+            origin: object = get_origin(annotation)
+            if origin is not Prop:
+                continue
+            if attribute in _RESERVED:
+                raise TypeError(
+                    f"{attribute!r} is reserved, declare it as: other_name: Prop[...] = Prop({attribute!r})"
+                )
+            declared = cls.__dict__.get(attribute)
+            prop: Prop[Any] = declared if isinstance(declared, Prop) else Prop()
+            prop._bind(attribute, *get_args(annotation))
+            setattr(cls, attribute, prop)
+            own[attribute] = prop
+        cls._props = MappingProxyType({**cls._props, **own})
+
+    def __init__(self, *, id: str | None = None, **properties: Any) -> None:
+        self._reset(id)
+        for attribute, value in properties.items():
+            if attribute not in self._props:
+                raise TypeError(f"{type(self).__name__} has no property {attribute!r}")
+            setattr(self, attribute, value)
+
+    def _reset(self, id: str | None) -> None:
+        self.id = id
+        self.created_at = None
+        self.updated_at = None
+        self.archived = False
+        self._values = {}
+        self._changes = {}
+
+    @classmethod
+    def property_names(cls) -> tuple[str, ...]:
+        """Names of the HubSpot properties this model requests."""
+        return tuple(dict.fromkeys(prop.name for prop in cls._props.values()))
+
+    @property
+    def ref(self) -> ObjectRef:
+        """A reference to this record, which must have an ID."""
+        if self.id is None:
+            raise ValueError(f"this {type(self).__name__} has no id yet")
+        return ObjectRef(self.object_type, self.id)
+
+    @property
+    def properties(self) -> Mapping[str, str | None]:
+        """Raw values by HubSpot property name, pending changes included."""
+        return MappingProxyType({**self._values, **self._changes})
+
+    @property
+    def changes(self) -> Mapping[str, str | None]:
+        """Raw values that have not been sent to HubSpot yet."""
+        return MappingProxyType(dict(self._changes))
+
+    def __getitem__(self, name: str) -> str | None:
+        """Read a raw value by HubSpot property name, declared on the model or not."""
+        return self._changes[name] if name in self._changes else self._values.get(name)
+
+    def __setitem__(self, name: str, value: str | None) -> None:
+        """Write a raw value by HubSpot property name, declared on the model or not."""
+        if name in self._values and (self._values[name] or None) == (value or None):
+            self._changes.pop(name, None)
+        else:
+            self._changes[name] = value
+
+    @override
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} id={self.id!r} changes={sorted(self._changes)}>"
+
+    @classmethod
+    def _from_record(cls, record: Record) -> Self:
+        instance = cls.__new__(cls)
+        instance._reset(record.id)
+        instance._absorb(record, {})
+        return instance
+
+    def _absorb(self, record: Record, sent: Mapping[str, str | None]) -> None:
+        """Take the state returned by HubSpot, keeping changes made since ``sent`` was read."""
+        self.id = record.id
+        self.created_at = record.created_at
+        self.updated_at = record.updated_at
+        self.archived = record.archived
+        self._values.update(sent)
+        self._values.update(record.properties)
+        for name, value in sent.items():
+            if name in self._changes and self._changes[name] == value:
+                del self._changes[name]
+
+
+_RESERVED = frozenset(
+    {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
+)
+
+
+def encode_changes(changes: Mapping[str, str | None]) -> dict[str, str]:
+    """HubSpot clears a property when it receives an empty string."""
+    return {name: value or "" for name, value in changes.items()}

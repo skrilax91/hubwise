@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for reporting! **Remove tokens and customer data** from what you paste."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      description: What you expected, and what you got instead. Include the full traceback.
+    validations: { required: true }
+  - type: textarea
+    id: code
+    attributes:
+      label: Code to reproduce
+      render: python
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: "hubwise, Python, and HubSpot API version if you changed it"
+      placeholder: "hubwise 0.1.0, Python 3.14.1"
+    validations: { required: true }
+  - type: input
+    id: correlation
+    attributes:
+      label: HubSpot correlation ID
+      description: Shown in the error message, if HubSpot returned one

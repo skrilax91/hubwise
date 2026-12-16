@@ -1,0 +1,124 @@
+import httpx
+import pytest
+
+from hubwise import (
+    APIConnectionError,
+    APIStatusError,
+    AsyncClient,
+    Client,
+    Contact,
+    InMemoryRateLimiter,
+    RateLimitError,
+    RateLimits,
+    ResponseDecodeError,
+    ServerError,
+)
+
+from .conftest import FakeHubSpot, record, reply
+
+
+def test_retry_after_is_honored(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(reply(429, {"policyName": "TEN_SECONDLY_ROLLING"}, Retry_After="3"), reply(json={"ok": True}))
+    assert client.request("POST", "/x", json={}) == {"ok": True}
+    assert sleeps == [3.0]
+
+
+def test_locked_record_waits_at_least_two_seconds(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(reply(423), reply())
+    assert client.request("patch", "/x", json={}) is None
+    assert sleeps == [2.0]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        reply(429, {"message": "daily limit", "policyName": "DAILY"}),
+        reply(429, {"message": "later"}, Retry_After="86400"),
+    ],
+)
+def test_long_waits_fail_fast(
+    client: Client, hubspot: FakeHubSpot, sleeps: list[float], answer: httpx.Response
+) -> None:
+    hubspot.script(answer)
+    with pytest.raises(RateLimitError):
+        client.request("GET", "/x")
+    assert sleeps == []
+
+
+def test_create_is_never_sent_twice_when_the_outcome_is_unknown(
+    client: Client, hubspot: FakeHubSpot, sleeps: list[float]
+) -> None:
+    contacts = client.objects(Contact)
+    hubspot.script(reply(502), httpx.ReadTimeout("timeout"))
+    with pytest.raises(ServerError, match="Bad Gateway"):
+        contacts.create(Contact(email="a@b.c"))
+    with pytest.raises(APIConnectionError, match="timeout"):
+        contacts.create(Contact(email="a@b.c"))
+    assert len(hubspot.requests) == 2
+
+
+def test_create_is_retried_when_nothing_was_sent(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(httpx.ConnectError("refused"), reply(201, record("1")))
+    assert client.objects(Contact).create(Contact(email="a@b.c")).id == "1"
+
+
+def test_gives_up_after_max_retries(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(*[reply(503)] * 5)
+    with pytest.raises(ServerError):
+        client.request("GET", "/x")
+    assert len(sleeps) == 4
+
+
+async def test_async_retries(aclient: AsyncClient, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(reply(500), httpx.ReadError("reset"), reply(json=[1]))
+    assert await aclient.request("GET", "/x") == [1]
+    assert len(sleeps) == 2
+
+
+def test_unusual_responses(client: Client, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(418, ["not", "an", "object"]), httpx.Response(499, content=b"<html>"), reply(json={"id": 1}))
+    with pytest.raises(APIStatusError, match="HTTP 418"):
+        client.request("GET", "/x")
+    with pytest.raises(APIStatusError, match="unexpected response"):
+        client.request("GET", "/x")
+    with pytest.raises(ResponseDecodeError):
+        client.objects(Contact).get("1")
+
+
+def test_invalid_arguments() -> None:
+    with pytest.raises(ValueError, match="token"):
+        Client("")
+    with Client("t") as hs, pytest.raises(ValueError, match="start with"):
+        hs.request("GET", "https://example.com")
+    with pytest.raises(ValueError, match="max_concurrency"):
+        AsyncClient("t", max_concurrency=0)
+    with pytest.raises(ValueError, match="at least 1"):
+        InMemoryRateLimiter(RateLimits(search=0))
+
+
+async def test_async_client_closes_its_connections() -> None:
+    async with AsyncClient("t") as hs:
+        pass
+    assert hs._transport._http.is_closed
+
+
+def test_sliding_window() -> None:
+    now = 0.0
+    limiter = InMemoryRateLimiter(RateLimits(default=2), clock=lambda: now)
+    assert [limiter.reserve("default") for _ in range(5)] == [0.0, 0.0, 10.0, 10.0, 20.0]
+    assert limiter.reserve("search") == 0.0
+    now = 25.0
+    assert limiter.reserve("default") == 0.0
+
+
+def test_limiter_delays_requests(hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    hubspot.script(reply(), reply())
+    limiter = InMemoryRateLimiter(RateLimits(default=1), clock=lambda: 0.0)
+    with (
+        httpx.Client(transport=httpx.MockTransport(hubspot.handle)) as http,
+        Client("t", http_client=http, rate_limiter=limiter) as hs,
+    ):
+        hs.request("GET", "/x")
+        hs.request("GET", "/x")
+    assert sleeps == [10.0]
+    assert RateLimits.professional().default == 190

@@ -1,0 +1,26 @@
+name: Feature request
+description: An endpoint or a capability you need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the need rather than the solution.
+    validations: { required: true }
+  - type: textarea
+    id: code
+    attributes:
+      label: The code you would like to write
+      render: python
+  - type: input
+    id: reference
+    attributes:
+      label: HubSpot documentation
+      placeholder: https://developers.hubspot.com/docs/...
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to work on it
