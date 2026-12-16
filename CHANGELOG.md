@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.4.0 (2026-12-16)
+
 - `read_webhook` and `verify_request`: check that a request comes from HubSpot, and read the events of webhooks.
 
 ## 0.3.0 (2026-12-16)
