@@ -1,14 +1,13 @@
 """Reading and writing CRM records."""
 
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
-from itertools import batched
 from typing import Any
 from uuid import uuid4
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Page, Record
-from hubwise.crm.batch import BatchResult, Chunk, arun_chunks, run_chunks
+from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
 from hubwise.models.base import CrmObject, Prop, encode_changes
 from hubwise.models.filters import Filter, Sort
@@ -78,8 +77,8 @@ class ObjectOperations[M: CrmObject]:
     def archive(self, target: M | str) -> Operation[None]:
         return Operation(Request(method="DELETE", path=self._record_path(_id(target))), discard)
 
-    def get_many(self, ids: Iterable[str], key: Key | None) -> Iterator[Chunk[Record, M, str]]:
-        for group in batched(dict.fromkeys(ids), _BATCH_SIZE, strict=False):
+    def get_many(self, ids: Iterable[str], key: Key | None) -> Iterable[BatchPlan[Record, M, str]]:
+        def build(group: tuple[str, ...]) -> Chunk[Record, M, str]:
             body: dict[str, Any] = {
                 "inputs": [{"id": id} for id in group],
                 "properties": list(self._properties),
@@ -87,25 +86,27 @@ class ObjectOperations[M: CrmObject]:
             }
             if key is not None:
                 body["idProperty"] = _key_name(key)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch("read", body, idempotent=True),
                 succeeded=lambda batch: map(self.model._from_record, batch.results),
                 locate=_by_id(group),
             )
 
-    def create_many(self, objects: Iterable[M]) -> Iterator[Chunk[Record, M, M]]:
+        return [BatchPlan(inputs=dict.fromkeys(ids), size=_BATCH_SIZE, build=build)]
+
+    def create_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
         items = list(objects)
         for obj in items:
             _require_new(obj)
         return self._write_many("create", items, lambda obj: {"associations": []}, idempotent=False)
 
-    def update_many(self, objects: Iterable[M]) -> Iterator[Chunk[Record, M, M]]:
+    def update_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
         items = list(objects)
         bodies = {id(obj): {"id": obj.ref.id} for obj in items}
         return self._write_many("update", items, lambda obj: bodies[id(obj)], idempotent=True)
 
-    def upsert_many(self, objects: Iterable[M], key: Key) -> Iterator[Chunk[Record, M, M]]:
+    def upsert_many(self, objects: Iterable[M], key: Key) -> Iterable[BatchPlan[Record, M, M]]:
         name = _key_name(key)
         items = list(objects)
         for obj in items:
@@ -113,20 +114,22 @@ class ObjectOperations[M: CrmObject]:
                 raise ValueError(f"{obj!r} has no value for the key {name!r}")
         return self._write_many("upsert", items, lambda obj: {"id": obj[name], "idProperty": name}, idempotent=True)
 
-    def archive_many(self, targets: Iterable[M | str]) -> Iterator[Chunk[Record, str, str]]:
-        for group in batched(dict.fromkeys(map(_id, targets)), _BATCH_SIZE, strict=False):
+    def archive_many(self, targets: Iterable[M | str]) -> Iterable[BatchPlan[Record, str, str]]:
+        def build(group: tuple[str, ...]) -> Chunk[Record, str, str]:
             locate = _by_id(group)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch("archive", {"inputs": [{"id": id} for id in group]}, idempotent=True),
-                succeeded=lambda batch, group=group, locate=locate: _without_failed(group, batch, locate),  # type: ignore[misc]
+                succeeded=lambda batch: _without_failed(group, batch, locate),
                 locate=locate,
             )
 
+        return [BatchPlan(inputs=dict.fromkeys(map(_id, targets)), size=_BATCH_SIZE, build=build)]
+
     def _write_many(
         self, action: str, objects: Iterable[M], identify: Any, *, idempotent: bool
-    ) -> Iterator[Chunk[Record, M, M]]:
-        for group in batched(objects, _BATCH_SIZE, strict=False):
+    ) -> Iterable[BatchPlan[Record, M, M]]:
+        def build(group: tuple[M, ...]) -> Chunk[Record, M, M]:
             # HubSpot only reports errors per input when each one carries a unique trace ID.
             pending = {uuid4().hex: (obj, obj.changes) for obj in group}
             inputs = [
@@ -134,12 +137,15 @@ class ObjectOperations[M: CrmObject]:
                 for trace_id, (obj, sent) in pending.items()
             ]
             tracker = _WriteTracker(self.model, pending)
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=self._batch(action, {"inputs": inputs}, idempotent=idempotent),
                 succeeded=tracker.succeeded,
                 locate=tracker.locate,
             )
+
+        # Sending a creation twice could make duplicates.
+        return [BatchPlan(inputs=objects, size=_BATCH_SIZE, build=build, splittable=idempotent)]
 
     def _batch(self, action: str, body: dict[str, Any], *, idempotent: bool) -> Operation[Batch[Record]]:
         request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
@@ -241,26 +247,26 @@ class Objects[M: CrmObject]:
 
     def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
-        return run_chunks(self._transport, self._ops.get_many(ids, key))
+        return run_batches(self._transport, self._ops.get_many(ids, key))
 
     def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in batches."""
-        return run_chunks(self._transport, self._ops.create_many(objects))
+        return run_batches(self._transport, self._ops.create_many(objects))
 
     def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Send the changes of each object in batches. Unchanged objects are skipped."""
         changed, unchanged = _split_changed(objects)
-        result = run_chunks(self._transport, self._ops.update_many(changed))
+        result = run_batches(self._transport, self._ops.update_many(changed))
         result.succeeded.extend(unchanged)
         return result
 
     def upsert_many(self, objects: Iterable[M], *, key: Key) -> BatchResult[M, M]:
         """Create or update records, matched on the unique property ``key``."""
-        return run_chunks(self._transport, self._ops.upsert_many(objects, key))
+        return run_batches(self._transport, self._ops.upsert_many(objects, key))
 
     def archive_many(self, targets: Iterable[M | str]) -> BatchResult[str, str]:
         """Move records to the recycle bin in batches."""
-        return run_chunks(self._transport, self._ops.archive_many(targets))
+        return run_batches(self._transport, self._ops.archive_many(targets))
 
 
 class AsyncObjects[M: CrmObject]:
@@ -329,26 +335,26 @@ class AsyncObjects[M: CrmObject]:
 
     async def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
-        return await arun_chunks(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
+        return await arun_batches(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
 
     async def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in concurrent batches."""
-        return await arun_chunks(self._transport, self._ops.create_many(objects), self._max_concurrency)
+        return await arun_batches(self._transport, self._ops.create_many(objects), self._max_concurrency)
 
     async def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Send the changes of each object in concurrent batches. Unchanged objects are skipped."""
         changed, unchanged = _split_changed(objects)
-        result = await arun_chunks(self._transport, self._ops.update_many(changed), self._max_concurrency)
+        result = await arun_batches(self._transport, self._ops.update_many(changed), self._max_concurrency)
         result.succeeded.extend(unchanged)
         return result
 
     async def upsert_many(self, objects: Iterable[M], *, key: Key) -> BatchResult[M, M]:
         """Create or update records, matched on the unique property ``key``."""
-        return await arun_chunks(self._transport, self._ops.upsert_many(objects, key), self._max_concurrency)
+        return await arun_batches(self._transport, self._ops.upsert_many(objects, key), self._max_concurrency)
 
     async def archive_many(self, targets: Iterable[M | str]) -> BatchResult[str, str]:
         """Move records to the recycle bin in concurrent batches."""
-        return await arun_chunks(self._transport, self._ops.archive_many(targets), self._max_concurrency)
+        return await arun_batches(self._transport, self._ops.archive_many(targets), self._max_concurrency)
 
 
 def _absorber[M: CrmObject](obj: M, sent: Mapping[str, str | None]) -> Any:

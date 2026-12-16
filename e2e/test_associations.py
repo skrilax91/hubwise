@@ -30,12 +30,7 @@ def test_create_many(hs: Client, trash: Trash, unique: str) -> None:
     hs.objects(Company).create(acme)
     pairs: list[tuple[Contact, Company | ObjectRef]] = [(jane, acme), (jane, ObjectRef("companies", "1"))]
 
-    refused = hs.associations.create_many(pairs)
-    assert refused.succeeded == []
-    assert [failure.inputs for failure in refused.failed] == [tuple(pairs)]
-
-    hs.associations.create_many(pairs[:1]).raise_for_failures()
-
-    partial = hs.associations.create_many(pairs, types=[AssociationType(CONTACT_TO_COMPANY)])
-    assert partial.succeeded == pairs[:1]
-    assert [failure.inputs for failure in partial.failed] == [tuple(pairs[1:])]
+    for types in ([], [AssociationType(CONTACT_TO_COMPANY)]):
+        result = hs.associations.create_many(pairs, types=types)
+        assert result.succeeded == pairs[:1]
+        assert [failure.inputs for failure in result.failed] == [tuple(pairs[1:])]

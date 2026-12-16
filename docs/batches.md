@@ -40,17 +40,13 @@ A failure holds:
 
 ### When one input rejects the others
 
-Requests hold up to 100 inputs, and HubSpot does not always sort the good from the bad:
+HubSpot does not always sort the good inputs from the bad. A malformed email in `update_many`, for example, makes it reject the whole request, up to 100 objects, without saying which one is wrong.
 
-| Call | One invalid input |
-| --- | --- |
-| `create_many`, `upsert_many` | only this input fails |
-| `get_many`, `update_many` with an unknown ID | only this input fails |
-| `update_many` with an invalid value, such as a malformed email | **the whole request fails**, up to 100 objects |
-| `associations.create_many` without `types` | **the whole request fails**, up to 100 links |
-| `properties.create_many` with an invalid definition | **the whole request fails** |
+hubwise then looks for the invalid input by sending half of the request, then half of what remains suspect, until it is alone. Inputs that are not suspect any more go back in the queue and leave in full requests. The valid inputs are saved, and you get one failure per invalid input.
 
-In the last three cases nothing is saved, `failure.inputs` holds everything that was in the request, and the objects keep their changes. Fix the value named in `failure.message`, then send them again.
+- One invalid object costs about 8 more requests. Nothing is added when all inputs are valid.
+- If HubSpot accepts nothing during a search, hubwise tries 3 other inputs of the request alone. If they are rejected too, the problem most likely concerns every object, such as a property that does not exist. hubwise stops there, after about 11 requests, and reports the remaining inputs of that request in a single failure.
+- `create_many` is never split, because sending a creation twice could make duplicates. HubSpot already sorts invalid values for this one.
 
 ## After a batch
 

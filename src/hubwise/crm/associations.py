@@ -3,13 +3,12 @@
 from collections import defaultdict
 from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from itertools import batched
 from typing import Any
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import AssociatedObject, AssociationSpec, Batch, ItemError, Page
-from hubwise.crm.batch import BatchResult, Chunk, arun_chunks, run_chunks
+from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.models.base import CrmObject, ObjectRef, ObjectType, type_name
 
 __all__ = ["Association", "AssociationType", "Associations", "AsyncAssociations"]
@@ -82,28 +81,29 @@ class AssociationOperations:
 
     def create_many(
         self, pairs: Iterable[Pair], types: Sequence[AssociationType]
-    ) -> Iterator[Chunk[dict[str, Any], Pair, Pair]]:
+    ) -> Iterable[BatchPlan[dict[str, Any], Pair, Pair]]:
         routes: defaultdict[tuple[str, str], list[Pair]] = defaultdict(list)
         for source, target in pairs:
             routes[_ref(source).object_type, _ref(target).object_type].append((source, target))
         size = _LABELED_BATCH_SIZE if types else _DEFAULT_BATCH_SIZE
         action = "create" if types else "associate/default"
         wire_types = {"types": [type_.to_wire() for type_ in types]} if types else {}
-        for (source_type, target_type), route in routes.items():
+
+        def build(group: tuple[Pair, ...]) -> Chunk[dict[str, Any], Pair, Pair]:
+            source_type, target_type = (_ref(target).object_type for target in group[0])
             path = f"{self._associations}/{segment(source_type)}/{segment(target_type)}/batch/{action}"
-            for group in batched(route, size, strict=False):
-                by_ids = {(_ref(source).id, _ref(target).id): (source, target) for source, target in group}
-                inputs = [{"from": {"id": source}, "to": {"id": target}, **wire_types} for source, target in by_ids]
-                request = Request(
-                    method="POST", path=path, json={"inputs": inputs}, bucket="associations", idempotent=True
-                )
-                tracker = _PairTracker(by_ids)
-                yield Chunk(
-                    inputs=group,
-                    operation=Operation(request, _decode_batch),
-                    succeeded=tracker.succeeded,
-                    locate=tracker.locate,
-                )
+            by_ids = {(_ref(source).id, _ref(target).id): (source, target) for source, target in group}
+            inputs = [{"from": {"id": source}, "to": {"id": target}, **wire_types} for source, target in by_ids]
+            request = Request(method="POST", path=path, json={"inputs": inputs}, bucket="associations", idempotent=True)
+            tracker = _PairTracker(by_ids)
+            return Chunk(
+                inputs=group,
+                operation=Operation(request, _decode_batch),
+                succeeded=tracker.succeeded,
+                locate=tracker.locate,
+            )
+
+        return [BatchPlan(inputs=route, size=size, build=build) for route in routes.values()]
 
 
 class _PairTracker:
@@ -155,7 +155,7 @@ class Associations:
 
     def create_many(self, pairs: Iterable[Pair], *, types: Sequence[AssociationType] = ()) -> BatchResult[Pair, Pair]:
         """Link many pairs of records in batches. Object types can be mixed."""
-        return run_chunks(self._transport, self._ops.create_many(pairs, types))
+        return run_batches(self._transport, self._ops.create_many(pairs, types))
 
     def types(self, source: ObjectType, to: ObjectType) -> Sequence[AssociationType]:
         """List the link types available between two object types."""
@@ -193,7 +193,7 @@ class AsyncAssociations:
         self, pairs: Iterable[Pair], *, types: Sequence[AssociationType] = ()
     ) -> BatchResult[Pair, Pair]:
         """Link many pairs of records in concurrent batches. Object types can be mixed."""
-        return await arun_chunks(self._transport, self._ops.create_many(pairs, types), self._max_concurrency)
+        return await arun_batches(self._transport, self._ops.create_many(pairs, types), self._max_concurrency)
 
     async def types(self, source: ObjectType, to: ObjectType) -> Sequence[AssociationType]:
         """List the link types available between two object types."""

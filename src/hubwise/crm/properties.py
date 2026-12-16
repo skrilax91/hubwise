@@ -1,13 +1,12 @@
 """Definitions of properties and property groups."""
 
 from collections.abc import Iterable, Iterator, Sequence
-from itertools import batched
 from typing import Unpack
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Page
-from hubwise.crm.batch import BatchResult, Chunk, arun_chunks, run_chunks
+from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.models.base import ObjectType, type_name
 from hubwise.models.schema import (
     PropertyChanges,
@@ -54,16 +53,22 @@ class PropertyOperations:
 
     def create_many(
         self, object_type: ObjectType, definitions: Iterable[PropertyDefinition]
-    ) -> Iterator[Chunk[PropertyDefinition, PropertyDefinition, PropertyDefinition]]:
+    ) -> Iterable[BatchPlan[PropertyDefinition, PropertyDefinition, PropertyDefinition]]:
         path = f"{self._type(object_type)}/batch/create"
-        for group in batched(definitions, _BATCH_SIZE, strict=False):
+
+        def build(
+            group: tuple[PropertyDefinition, ...],
+        ) -> Chunk[PropertyDefinition, PropertyDefinition, PropertyDefinition]:
             request = Request(method="POST", path=path, json={"inputs": [item.to_wire() for item in group]})
-            yield Chunk(
+            return Chunk(
                 inputs=group,
                 operation=Operation(request, _decode_batch),
                 succeeded=lambda batch: batch.results,
                 locate=_Locator(group),
             )
+
+        # Property names are unique, so a repeated creation cannot make duplicates.
+        return [BatchPlan(inputs=definitions, size=_BATCH_SIZE, build=build)]
 
     def update(self, object_type: ObjectType, name: str, changes: PropertyChanges) -> Operation[PropertyDefinition]:
         request = Request(method="PATCH", path=self._property(object_type, name), json=changes_to_wire(changes))
@@ -155,7 +160,7 @@ class Properties:
         self, object_type: ObjectType, definitions: Iterable[PropertyDefinition]
     ) -> BatchResult[PropertyDefinition, PropertyDefinition]:
         """Create properties in batches."""
-        return run_chunks(self._transport, self._ops.create_many(object_type, definitions))
+        return run_batches(self._transport, self._ops.create_many(object_type, definitions))
 
     def update(self, object_type: ObjectType, name: str, **changes: Unpack[PropertyChanges]) -> PropertyDefinition:
         """Change the given fields of a property. ``options`` must contain every option to keep."""
@@ -217,7 +222,7 @@ class AsyncProperties:
         self, object_type: ObjectType, definitions: Iterable[PropertyDefinition]
     ) -> BatchResult[PropertyDefinition, PropertyDefinition]:
         """Create properties in concurrent batches."""
-        return await arun_chunks(
+        return await arun_batches(
             self._transport, self._ops.create_many(object_type, definitions), self._max_concurrency
         )
 
