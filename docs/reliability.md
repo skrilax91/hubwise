@@ -18,7 +18,76 @@ hs = Client("token", rate_limiter=InMemoryRateLimiter(RateLimits.professional())
 
 See [HubSpot's usage guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) for your exact limits.
 
-The limiter works within one process. If several clients use the same token in a process, give them the same limiter. If several processes do, divide the quota between them with `RateLimits(default=...)`, or write your own limiter: it is a class with one method, `reserve` (or `areserve` for `AsyncClient`), that returns how long to wait.
+The limiter works within one process. If several clients use the same token in a process, give them the same limiter.
+
+### Several processes
+
+If several processes use the same token, the simplest solution is to divide the quota between them, with `RateLimits(default=...)`.
+
+To share the quota instead, use a library made for that. `rate_limiter` accepts any object with a `reserve` method (`areserve` for `AsyncClient`). It receives the quota to use, `"default"`, `"associations"` or `"search"`, and returns the number of seconds to wait, or `0` if it has already waited.
+
+For example, with [pyrate-limiter](https://pypi.org/project/pyrate-limiter/) and Redis (`pip install pyrate-limiter redis`):
+
+```python
+from hubwise import Client
+from pyrate_limiter import Duration, Limiter, Rate, RedisBucket
+from redis import Redis
+
+RATES = {
+    "default": Rate(100, Duration.SECOND * 10),
+    "associations": Rate(100, Duration.SECOND * 10),
+    "search": Rate(5, Duration.SECOND),
+}
+
+
+class SharedLimiter:
+    def __init__(self, redis: Redis, key: str) -> None:
+        self._limiters = {
+            bucket: Limiter(RedisBucket.init([rate], redis, f"{key}:{bucket}")) for bucket, rate in RATES.items()
+        }
+
+    def reserve(self, bucket: str) -> float:
+        self._limiters[bucket].try_acquire(bucket)  # waits for its turn
+        return 0
+
+
+hs = Client("token", rate_limiter=SharedLimiter(Redis(), "hubspot:my-account"))
+```
+
+Use one key per HubSpot account, and the same one in all the processes.
+
+With `AsyncClient`, the limiter is created in an `async` function:
+
+```python
+from hubwise import AsyncClient
+from redis.asyncio import Redis as AsyncRedis
+
+
+class AsyncSharedLimiter:
+    def __init__(self, limiters: dict[str, Limiter]) -> None:
+        self._limiters = limiters
+
+    @classmethod
+    async def create(cls, redis: AsyncRedis, key: str) -> "AsyncSharedLimiter":
+        return cls(
+            {
+                bucket: Limiter(await RedisBucket.init([rate], redis, f"{key}:{bucket}"))
+                for bucket, rate in RATES.items()
+            }
+        )
+
+    async def areserve(self, bucket: str) -> float:
+        await self._limiters[bucket].try_acquire_async(bucket)
+        return 0
+
+
+async def main() -> None:
+    limiter = await AsyncSharedLimiter.create(AsyncRedis(), "hubspot:my-account")
+    async with AsyncClient("token", rate_limiter=limiter) as hs:
+        ...
+```
+
+pyrate-limiter relies on the clock of each machine: keep them synchronized. If a quota is exceeded anyway, the retries below take over.
 
 ## Retries
 
