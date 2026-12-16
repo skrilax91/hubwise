@@ -6,9 +6,8 @@
 from hubwise import Client
 
 with Client("token") as hs:
-    owners = hs.request("GET", f"/crm/owners/{hs.api_version}", params={"limit": "100"})
-    for owner in owners["results"]:
-        print(owner["email"])
+    account = hs.request("GET", "/account-info/2026-03/details")
+    print(account["portalId"])
 ```
 
 Look up the path in the [HubSpot reference](https://developers.hubspot.com/docs/api-reference/overview): the place of the version varies from one API to another.
