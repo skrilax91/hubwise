@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.3.0 (2026-12-16)
+
 - `hubwise models`: a command that writes your models from the properties of your HubSpot account.
 
 ## 0.2.0 (2026-12-16)
