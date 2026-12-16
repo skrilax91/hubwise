@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hubwise"
-version = "0.3.0"
+version = "0.4.0"
 description = "A typed, fast, object-oriented Python SDK for HubSpot's date-versioned APIs. Unofficial."
 readme = "README.md"
 license = "Apache-2.0"
