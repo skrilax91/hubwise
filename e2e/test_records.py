@@ -1,7 +1,7 @@
 import pytest
 
 import hubwise.crm.objects
-from hubwise import AsyncClient, AuthenticationError, Client, Contact, NotFoundError
+from hubwise import AsyncClient, AuthenticationError, BadRequestError, Client, Company, Contact, NotFoundError
 
 from .conftest import Retry, Trash
 
@@ -126,3 +126,41 @@ async def test_async_batches(token: str, unique: str) -> None:
     created.raise_for_failures()
     archived.raise_for_failures()
     assert len(created.succeeded) == len(archived.succeeded) == 250
+
+
+def test_merged_records(hs: Client, trash: Trash, unique: str) -> None:
+    contacts = hs.objects(Contact)
+    kept, merged = [trash.add(Contact(email=f"{unique}{i}@example.com")) for i in range(2)]
+    contacts.create_many([kept, merged]).raise_for_failures()
+    acme = trash.add(hs.objects(Company).create(Company(name=unique)))
+    body = {"primaryObjectId": kept.id, "objectIdToMerge": merged.id}
+    survivor = hs.request("POST", f"/crm/objects/{hs.api_version}/contacts/merge", json=body)["id"]
+    trash.add(Contact(id=survivor))
+    old = merged.ref
+
+    links = hs.associations.create_many([(old, acme)])
+    assert links.unanswered == [(old, acme)]
+
+    kept.firstname = merged.firstname = "Jane"
+    result = contacts.update_many([kept, merged])
+    assert len(result.succeeded) == len(result.failed) == 1
+    assert result.succeeded[0].id == survivor
+
+
+def test_properties_chosen_at_runtime(hs: Client, trash: Trash, unique: str) -> None:
+    jane = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))
+    hs.objects(Contact).create(jane)
+    assert jane.id
+    contacts = hs.objects(Contact, properties=["hs_email_domain"])
+    for found in (contacts.get(jane.id), contacts.get_many([jane.id]).succeeded[0]):
+        assert found["hs_email_domain"] == "example.com"
+        assert found.firstname is None
+
+
+def test_errors_keep_the_whole_answer(hs: Client, trash: Trash, unique: str) -> None:
+    jane = trash.add(Contact(email=f"{unique}@example.com"))
+    hs.objects(Contact).create(jane)
+    jane["lifecyclestage"] = "nope"
+    with pytest.raises(BadRequestError) as caught:
+        hs.objects(Contact).update(jane)
+    assert caught.value.body["errors"][0]["context"] == {"propertyName": ["lifecyclestage"]}

@@ -149,3 +149,18 @@ from hubwise import Contact
 contact = Contact(id="123")
 contact["favorite_color"] = "blue"
 ```
+
+## Choose the properties at runtime
+
+Reads request the properties of the model. When you only know them at runtime, from a configuration for example, pass `properties`:
+
+```python
+from hubwise import Client, Contact
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact, properties=[Contact.email, "favorite_color"])
+    for contact in contacts.list():
+        print(contact.email, contact["favorite_color"])
+```
+
+They replace those of the model, for every read made with `contacts`. A property of the model that is not in the list is `None`, even if it has a value in HubSpot. To add some instead, pass `[*Contact.property_names(), "favorite_color"]`.

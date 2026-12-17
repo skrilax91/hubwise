@@ -1,5 +1,7 @@
 from collections.abc import Callable
+from datetime import datetime, tzinfo
 from pathlib import Path
+from typing import override
 
 import httpx
 import pytest
@@ -24,6 +26,40 @@ def test_retry_after_is_honored(client: Client, hubspot: FakeHubSpot, sleeps: li
     hubspot.script(reply(429, {"policyName": "TEN_SECONDLY_ROLLING"}, Retry_After="3"), reply(json={"ok": True}))
     assert client.request("POST", "/x", json={}) == {"ok": True}
     assert sleeps == [3.0]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("Thu, 17 Dec 2026 12:00:07 GMT", 7.0),
+        ("Thu, 17 Dec 2026 12:00:07 -0000", 7.0),
+        ("Thu, 17 Dec 2026 11:00:00 GMT", 0.0),
+        ("soon", None),
+    ],
+)
+def test_retry_after_as_a_date(
+    client: Client, hubspot: FakeHubSpot, monkeypatch: pytest.MonkeyPatch, value: str, expected: float | None
+) -> None:
+    class Clock(datetime):
+        @classmethod
+        @override
+        def now(cls, tz: tzinfo | None = None) -> Clock:
+            return cls(2026, 12, 17, 12, tzinfo=tz)
+
+    monkeypatch.setattr("hubwise._core.transport.datetime", Clock)
+    hubspot.script(reply(429, {"policyName": "DAILY"}, Retry_After=value))
+    with pytest.raises(RateLimitError) as caught:
+        client.request("GET", "/x")
+    assert caught.value.retry_after == expected
+
+
+def test_errors_keep_the_whole_answer(client: Client, hubspot: FakeHubSpot) -> None:
+    answer = {"message": "no", "context": {"id": ["7"]}, "validationResults": [{"name": "color"}]}
+    hubspot.script(reply(409, answer), httpx.Response(404, text="<html>"), httpx.Response(400))
+    for body in (answer, "<html>", ""):
+        with pytest.raises(APIStatusError) as caught:
+            client.request("GET", "/x")
+        assert caught.value.body == body
 
 
 def test_locked_record_waits_at_least_two_seconds(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:

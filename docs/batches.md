@@ -36,7 +36,27 @@ A failure holds:
 
 - `inputs`: the objects or IDs concerned. It is empty if HubSpot does not tell which ones.
 - `message`, `category` and `context`: the explanation given by HubSpot.
+- `unanswered`: set when HubSpot accepted the request, but said nothing about these inputs. See below.
 - `exception`: set when a whole request failed. If it is an `APIConnectionError` or a `ServerError` on `create_many`, HubSpot may have saved the records anyway: check before you send them again, or use `upsert_many`.
+
+### When HubSpot does not answer
+
+HubSpot can accept a request without saying what it did with some of the inputs, mostly when their records were merged into others. `update_many`, `create_many`, `upsert_many` and `associations.create_many` never count such inputs as saved: they are in `result.failed`, and `result.unanswered` lists them.
+
+```python
+from hubwise import Client, Contact
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact)
+    result = contacts.update_many([Contact(id="123", firstname="Jane")])
+    for contact in result.unanswered:
+        current = contacts.get(contact.ref.id)  # HubSpot finds a merged record by its old ID
+        print(contact.id, "is now", current.id)
+```
+
+- Updated objects keep their changes, so you can give them the new ID and send them again.
+- HubSpot may have processed the input anyway. It does create a link with a merged record, for example, but confirms it under the new ID.
+- When HubSpot does follow the merge, the object succeeds and receives the new ID: compare it with yours if you store IDs.
 
 ### When one input rejects the others
 

@@ -7,7 +7,7 @@ import httpx
 import msgspec
 import pytest
 
-from hubwise import APIConnectionError, AsyncClient, BadRequestError, Client, Contact, ObjectRef
+from hubwise import APIConnectionError, AsyncClient, BadRequestError, BatchError, Client, Contact, ObjectRef
 
 from .conftest import FakeHubSpot, record, reply
 
@@ -131,3 +131,46 @@ def test_associations_are_isolated(client: Client, hubspot: FakeHubSpot) -> None
     result = client.associations.create_many(pairs)
     assert result.failed[0].inputs == (pairs[1],)
     assert {target.id for _, target in result.succeeded} == {"0", "2", "3"}
+
+
+def test_inputs_without_an_answer_are_failures(client: Client, hubspot: FakeHubSpot) -> None:
+    silent, saved, missing = objects = contacts(3)
+    error = {"message": "not found", "category": "OBJECT_NOT_FOUND", "context": {"ids": ["2"]}}
+    hubspot.script(reply(207, {"results": [record("1", firstname="Jane")], "errors": [error]}))
+    result = client.objects(Contact).update_many(objects)
+    assert result.succeeded == [saved]
+    assert [(failure.inputs, failure.unanswered) for failure in result.failed] == [
+        ((missing,), False),
+        ((silent,), True),
+    ]
+    assert result.unanswered == [silent]
+    assert silent.changes == {"firstname": "Jane"}
+    with pytest.raises(BatchError):
+        result.raise_for_failures()
+
+
+async def test_async_empty_answer_is_a_failure(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
+    objects = contacts(2)
+    hubspot.script(reply(json={"status": "COMPLETE", "results": []}))
+    result = await aclient.objects(Contact).update_many(objects)
+    assert not result.ok
+    assert result.unanswered == objects
+
+
+def test_merged_record_takes_its_new_id(client: Client, hubspot: FakeHubSpot) -> None:
+    def follow_merge(request: httpx.Request) -> httpx.Response:
+        [item] = msgspec.json.decode(request.content)["inputs"]
+        return reply(json={"results": [{**record("9"), "objectWriteTraceId": item["objectWriteTraceId"]}]})
+
+    hubspot.script(follow_merge)
+    [contact] = contacts(1)
+    result = client.objects(Contact).update_many([contact])
+    assert result.ok
+    assert contact.id == "9"
+
+
+def test_reading_a_merged_record_is_not_a_failure(client: Client, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(json={"results": [record("9")]}))
+    result = client.objects(Contact).get_many(["1"])
+    assert result.ok
+    assert [contact.id for contact in result.succeeded] == ["9"]

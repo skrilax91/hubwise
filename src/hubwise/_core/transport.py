@@ -4,6 +4,8 @@ import asyncio
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from importlib.metadata import version
 from typing import Any, BinaryIO
@@ -221,13 +223,11 @@ class AsyncTransport(_Transport):
 
 def _status_error(response: httpx.Response) -> APIStatusError:
     status = response.status_code
-    body: dict[str, Any] = {}
     try:
         decoded = msgspec.json.decode(response.content)
     except msgspec.DecodeError, UnicodeDecodeError:
-        decoded = None
-    if isinstance(decoded, dict):
-        body = decoded
+        decoded = response.text
+    body: dict[str, Any] = decoded if isinstance(decoded, dict) else {}
     errors = body.get("errors")
     error_type = _ERRORS.get(status, ServerError if status >= 500 else APIStatusError)
     return error_type(
@@ -237,6 +237,7 @@ def _status_error(response: httpx.Response) -> APIStatusError:
         category=body.get("category") or body.get("errorType") or body.get("error"),
         correlation_id=body.get("correlationId"),
         errors=[error for error in errors if isinstance(error, dict)] if isinstance(errors, list) else (),
+        body=decoded,
         policy_name=body.get("policyName"),
         retry_after=_retry_after(response),
     )
@@ -250,7 +251,16 @@ def _phrase(status: int) -> str:
 
 
 def _retry_after(response: httpx.Response) -> float | None:
+    """Read the delay, given in seconds or as a date."""
+    value = response.headers.get("Retry-After", "")
     try:
-        return max(0.0, float(response.headers["Retry-After"]))
-    except KeyError, ValueError:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        date = parsedate_to_datetime(value)
+    except ValueError:
         return None
+    # HTTP dates are in UTC, even when they do not say it.
+    date = date if date.tzinfo else date.replace(tzinfo=UTC)
+    return max(0.0, (date - datetime.now(UTC)).total_seconds())

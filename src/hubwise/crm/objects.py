@@ -9,7 +9,7 @@ from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Page, Record
 from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
-from hubwise.models.base import CrmObject, Prop, encode_changes
+from hubwise.models.base import CrmObject, Prop, encode_changes, property_names
 from hubwise.models.filters import Filter, Sort
 
 __all__ = ["AsyncObjects", "Objects"]
@@ -31,12 +31,12 @@ def _decode_empty_batch(content: bytes) -> Batch[Record]:
 class ObjectOperations[M: CrmObject]:
     """Builds the operations of one object type. Shared by both clients, performs no I/O."""
 
-    def __init__(self, model: type[M], api_version: str) -> None:
+    def __init__(self, model: type[M], api_version: str, properties: Iterable[Key] | None) -> None:
         if not model.object_type:
             raise TypeError(f"{model.__name__} must declare an object_type")
         self.model = model
         self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
-        self._properties = model.property_names()
+        self._properties = model.property_names() if properties is None else property_names(properties)
 
     def get(self, id: str, key: Key | None) -> Operation[M]:
         params = {"properties": ",".join(self._properties)}
@@ -142,6 +142,7 @@ class ObjectOperations[M: CrmObject]:
                 operation=self._batch(action, {"inputs": inputs}, idempotent=idempotent),
                 succeeded=tracker.succeeded,
                 locate=tracker.locate,
+                echoes=True,
             )
 
         # Sending a creation twice could make duplicates.
@@ -189,9 +190,11 @@ class _WriteTracker[M: CrmObject]:
 class Objects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.Client.objects`."""
 
-    def __init__(self, transport: SyncTransport, model: type[M], api_version: str) -> None:
+    def __init__(
+        self, transport: SyncTransport, model: type[M], api_version: str, properties: Iterable[Key] | None
+    ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version)
+        self._ops = ObjectOperations(model, api_version, properties)
 
     def get(self, id: str, *, key: Key | None = None) -> M:
         """Fetch a record by ID, or by the value of a unique property given as ``key``."""
@@ -272,9 +275,16 @@ class Objects[M: CrmObject]:
 class AsyncObjects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.AsyncClient.objects`."""
 
-    def __init__(self, transport: AsyncTransport, model: type[M], api_version: str, max_concurrency: int) -> None:
+    def __init__(
+        self,
+        transport: AsyncTransport,
+        model: type[M],
+        api_version: str,
+        properties: Iterable[Key] | None,
+        max_concurrency: int,
+    ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version)
+        self._ops = ObjectOperations(model, api_version, properties)
         self._max_concurrency = max_concurrency
 
     async def get(self, id: str, *, key: Key | None = None) -> M:

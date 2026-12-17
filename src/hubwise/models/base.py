@@ -287,6 +287,14 @@ def type_name(object_type: ObjectType) -> str:
     return object_type if isinstance(object_type, str) else object_type.object_type
 
 
+def property_names(properties: Iterable[Prop[Any] | str]) -> tuple[str, ...]:
+    """Return the HubSpot names of properties, given by name or by model attribute."""
+    if isinstance(properties, str):
+        # HubSpot ignores unknown names, so the mistake would go unnoticed.
+        raise TypeError("properties must be a list of names, not a single one")
+    return tuple(dict.fromkeys(item if isinstance(item, str) else item.name for item in properties))
+
+
 def encode_changes(changes: Mapping[str, str | None]) -> dict[str, str]:
     """HubSpot clears a property when it receives an empty string."""
     return {name: value or "" for name, value in changes.items()}

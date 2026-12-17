@@ -249,3 +249,29 @@ def test_other_api_version(hubspot: FakeHubSpot) -> None:
     assert hubspot.path() == "/crm/objects/2027-03-beta/contacts/1"
     with pytest.raises(ValueError, match="invalid API version"):
         Client("t", api_version="v3")
+
+
+def test_properties_chosen_at_runtime(client: Client, hubspot: FakeHubSpot) -> None:
+    contacts = client.objects(Contact, properties=[Contact.email, "favorite_color", "email"])
+    found = record("1", email="a@b.c", favorite_color="blue")
+    page = {"results": [found], "total": 1}
+    hubspot.script(reply(json=found), *[reply(json=page)] * 3)
+    assert contacts.get("1")["favorite_color"] == "blue"
+    list(contacts.list())
+    for request in hubspot.requests:
+        assert request.url.params["properties"] == "email,favorite_color"
+    list(contacts.search())
+    assert hubspot.body()["properties"] == ["email", "favorite_color"]
+    contacts.get_many(["1"])
+    assert hubspot.body()["properties"] == ["email", "favorite_color"]
+
+
+async def test_async_properties_chosen_at_runtime(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(json=record("1")))
+    await aclient.objects(Contact, properties=(name for name in ["favorite_color"])).get("1")
+    assert hubspot.requests[0].url.params["properties"] == "favorite_color"
+
+
+def test_a_single_property_name_is_refused(client: Client) -> None:
+    with pytest.raises(TypeError, match="list of names"):
+        client.objects(Contact, properties="email")

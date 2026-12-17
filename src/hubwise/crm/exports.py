@@ -13,7 +13,7 @@ from hubwise._core.polling import apoll, poll
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import TaskLocator, Wire
 from hubwise.errors import HubwiseError
-from hubwise.models.base import ObjectType, Prop, type_name
+from hubwise.models.base import ObjectType, Prop, property_names, type_name
 from hubwise.models.filters import Filter, Sort
 
 __all__ = ["AsyncExports", "Export", "Exports"]
@@ -93,7 +93,7 @@ class ExportOperations:
             "format": options.get("format", "CSV"),
             "language": options.get("language", "EN"),
             "objectType": type_name(object_type),
-            "objectProperties": [item if isinstance(item, str) else item.name for item in properties],
+            "objectProperties": property_names(properties),
             "associatedObjectType": [type_name(item) for item in options.get("associated", ())],
             "exportInternalValuesOptions": [] if options.get("labels") else ["NAMES", "VALUES"],
         }
