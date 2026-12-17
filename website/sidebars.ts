@@ -16,6 +16,7 @@ const sidebars: SidebarsConfig = {
       { type: "doc", id: "migrating", label: "Migrating" },
     ]),
     group("Work with records", ["records", "search", "batches", "associations", "lists", "imports-exports"]),
+    group("Email", [{ type: "doc", id: "email-subscriptions", label: "Subscriptions" }]),
     group("Manage an account", [
       { type: "doc", id: "account-settings", label: "Account settings" },
       "files",

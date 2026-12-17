@@ -19,6 +19,10 @@ New here? Start with [Getting started](getting-started.md). Coming from `hubspot
 - [Lists](lists.md): read lists, add and remove their members
 - [Imports and exports](imports-exports.md): move large volumes of records with files
 
+**Email**
+
+- [Email subscriptions](email-subscriptions.md): read and record which emails people accept to receive
+
 **Manage an account**
 
 - [Properties, custom objects, pipelines and owners](account-settings.md): read and change the settings of an account

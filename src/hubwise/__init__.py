@@ -18,6 +18,15 @@ from hubwise.crm import (
     ImportFile,
     LinkTo,
 )
+from hubwise.email import (
+    OptOut,
+    OptOutStatus,
+    Subscriber,
+    SubscriptionChange,
+    SubscriptionStatus,
+    SubscriptionTranslation,
+    SubscriptionType,
+)
 from hubwise.errors import (
     APIConnectionError,
     APIError,
@@ -117,6 +126,8 @@ __all__ = [
     "OAuthTokens",
     "ObjectRef",
     "ObjectSchema",
+    "OptOut",
+    "OptOutStatus",
     "Owner",
     "PermissionDeniedError",
     "Pipeline",
@@ -140,6 +151,11 @@ __all__ = [
     "SearchLimitError",
     "ServerError",
     "Sort",
+    "Subscriber",
+    "SubscriptionChange",
+    "SubscriptionStatus",
+    "SubscriptionTranslation",
+    "SubscriptionType",
     "Team",
     "Ticket",
     "TokenInfo",

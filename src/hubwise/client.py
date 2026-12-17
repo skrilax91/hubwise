@@ -20,6 +20,7 @@ from hubwise.crm.owners import AsyncOwners, Owners
 from hubwise.crm.pipelines import AsyncPipelines, Pipelines
 from hubwise.crm.properties import AsyncProperties, Properties
 from hubwise.crm.schemas import AsyncSchemas, Schemas
+from hubwise.email import AsyncEmail, Email
 from hubwise.files import AsyncFiles, Files
 from hubwise.models.base import CrmObject, Prop
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
@@ -65,6 +66,7 @@ class Client:
         self.files = Files(self._transport, api_version)
         self.imports = Imports(self._transport, api_version)
         self.exports = Exports(self._transport, api_version)
+        self.email = Email(self._transport, api_version)
 
     def objects[M: CrmObject](
         self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None
@@ -148,6 +150,7 @@ class AsyncClient:
         self.files = AsyncFiles(self._transport, api_version)
         self.imports = AsyncImports(self._transport, api_version)
         self.exports = AsyncExports(self._transport, api_version)
+        self.email = AsyncEmail(self._transport, api_version, max_concurrency)
 
     def objects[M: CrmObject](
         self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None

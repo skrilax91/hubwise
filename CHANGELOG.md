@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `hs.email.subscriptions`: read and record which emails people accept to receive, for one person or in batches, and opt them out of all emails. See the [guide](https://skrilax91.github.io/hubwise/docs/email-subscriptions).
+
 ## 0.10.0 (2026-12-17)
 
 - **Assigning an attribute that the model does not declare raises an `AttributeError`**, so that a misspelled property is no longer left out silently. If your subclasses store data of their own, declare it with a type, such as `source: str`.

@@ -24,6 +24,7 @@ An **operation** is a request and the function that reads its response. Building
 | `crm/batch.py` | splitting, concurrency, partial failures, isolation of invalid inputs |
 | `crm/search.py` | paging strategy |
 | `crm/imports.py`, `crm/exports.py` | files of records, and waiting for HubSpot to process them |
+| `email/` | one module per email resource, which can use `crm/batch.py` |
 | `files.py` | files stored in HubSpot |
 | `models/` | typed records, conversions, filters |
 | `models/schema.py` | properties, custom objects, pipelines and owners, as HubSpot describes them |
@@ -35,7 +36,7 @@ An **operation** is a request and the function that reads its response. Building
 | `errors.py` | every exception |
 | `_core/` | private: transports, operations, shapes of HubSpot's JSON |
 
-Dependencies go one way: `client` → `crm` → `models` and `_core`. `files` and `oauth` only use `_core`, and `webhooks` stands alone: it does no I/O.
+Dependencies go one way: `client` → `email` → `crm` → `models` and `_core`. `files` and `oauth` only use `_core`, and `webhooks` stands alone: it does no I/O.
 
 ## Add a resource
 
