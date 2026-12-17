@@ -70,7 +70,7 @@ Then follow the [getting started guide](https://skrilax91.github.io/hubwise/docs
 
 ## Roadmap
 
-- [x] CRM objects, standard and custom: read, write, search, batches
+- [x] CRM objects, standard and custom: read, write, search, merge, batches, property history
 - [x] Associations, with labels
 - [x] Access to any endpoint
 - [x] Properties, pipelines and owners

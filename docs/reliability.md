@@ -140,7 +140,7 @@ With `AsyncClient`, inherit from `AsyncQuotaObserver` and write `async def acomp
 
 A failed request is sent again up to 4 times, with increasing delays, but only when that cannot create duplicates:
 
-| Failure | Reads, updates, upserts, archives | Creations |
+| Failure | Reads, updates, upserts, archives | Creations, merges |
 | --- | --- | --- |
 | Quota reached, record locked (429, 423, 477) | retried | retried |
 | HubSpot unreachable | retried | retried |
