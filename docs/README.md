@@ -30,6 +30,7 @@ New here? Start with [Getting started](getting-started.md). Coming from `hubspot
 - [Reliability](reliability.md): quotas, retries, errors and timeouts
 - [Webhooks](webhooks.md): check that requests come from HubSpot, and read their events
 - [Any endpoint](raw-requests.md): call what has no dedicated method yet
+- [Testing your code](testing.md): write tests that do not need a HubSpot account
 
 **Contribute**
 

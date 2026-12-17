@@ -193,4 +193,4 @@ with Client("token") as hs:
 
 ## Proxies, certificates, HTTP/2
 
-Pass your own [httpx](https://www.python-httpx.org) client as `http_client`. You are then responsible for closing it.
+Pass your own [httpx](https://www.python-httpx.org) client as `http_client`. You are then responsible for closing it. It also lets you [test your code](testing.md) without a HubSpot account.

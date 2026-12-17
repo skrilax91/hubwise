@@ -42,7 +42,7 @@ Dependencies go one way: `client` → `crm` → `models` and `_core`. `files` an
 1. Describe the responses in `_core/wire.py`. Give a default to every field HubSpot may omit.
 2. Create a module in `crm/` with an operations class. Set `idempotent=True` on a `POST` only if sending it twice is harmless.
 3. Add the sync and async classes, expose them on both clients, and add the pair to `test_both_clients_expose_the_same_api`.
-4. Test, document, and update the roadmap in the README.
+4. Test and document.
 
 ## Design decisions
 
