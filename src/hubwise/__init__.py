@@ -58,7 +58,16 @@ from hubwise.models import (
     Ticket,
 )
 from hubwise.oauth import AsyncOAuthApp, OAuthApp, OAuthTokens, TokenInfo
-from hubwise.ratelimit import AsyncRateLimiter, InMemoryRateLimiter, RateLimiter, RateLimits
+from hubwise.ratelimit import (
+    AsyncQuotaObserver,
+    AsyncRateLimiter,
+    Bucket,
+    InMemoryRateLimiter,
+    Quota,
+    QuotaObserver,
+    RateLimiter,
+    RateLimits,
+)
 from hubwise.retry import RetryPolicy
 from hubwise.webhooks import WebhookEvent, read_webhook, verify_request
 
@@ -73,6 +82,7 @@ __all__ = [
     "AssociationType",
     "AsyncClient",
     "AsyncOAuthApp",
+    "AsyncQuotaObserver",
     "AsyncRateLimiter",
     "AsyncTokenProvider",
     "AuthenticationError",
@@ -80,6 +90,7 @@ __all__ = [
     "BatchError",
     "BatchFailure",
     "BatchResult",
+    "Bucket",
     "Client",
     "Company",
     "ConflictError",
@@ -111,6 +122,8 @@ __all__ = [
     "PropertyDefinition",
     "PropertyGroup",
     "PropertyOption",
+    "Quota",
+    "QuotaObserver",
     "RateLimitError",
     "RateLimiter",
     "RateLimits",
