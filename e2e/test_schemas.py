@@ -94,6 +94,9 @@ def test_relations_of_a_custom_object(hs: Client, unique: str, trash: Trash) -> 
     trash.call(lambda: hs.objects(Car).archive(car))
     hs.associations.create(contact, car)
     assert [link.to for link in hs.associations.list(contact, Car)] == [car.ref]
+    linked = hs.objects(Car).create(Car(plate="B"), links=[contact])
+    trash.call(lambda: hs.objects(Car).archive(linked))
+    assert [link.to for link in hs.associations.list(linked, Contact)] == [contact.ref]
     with pytest.raises(BadRequestError, match="still being used"):
         hs.schemas.remove_association(Car, to_contact.id)
 
