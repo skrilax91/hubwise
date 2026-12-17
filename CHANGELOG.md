@@ -6,7 +6,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 - `hs.associations.list_many` and `delete_many`: read and remove the links of many records in batches.
 - `create` and `create_many` take `links`: create records already associated with others, in the same request.
-- `get`, `list` and `get_many` take `archived=True` to read the records in the recycle bin, and `archived_at` tells when a record was archived.
+- `get`, `list` and `get_many` take `archived=True` to read the records in the recycle bin, and `archived_at` tells when a record was archived. A model cannot declare a property under this name any more: use `other_name: Prop[...] = Prop("archived_at")`.
 - `contacts.history("123", Contact.firstname)` and `history_many`: read every value that a property had, when it changed and what changed it.
 - `contacts.merge(duplicate, into=contact)`: merge two records.
 

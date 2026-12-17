@@ -88,7 +88,7 @@ function Examples() {
   return (
     <section className={styles.section}>
       <h2>See exactly what is sent</h2>
-      <p className={styles.intro}>No hidden request, and no property you did not change.</p>
+      <p className={styles.intro}>Attributes never send a request, and updates only send what you changed.</p>
       <Tabs className={styles.tabs}>
         {EXAMPLES.map(({ value, label, Example }) => (
           <TabItem key={value} value={value} label={label}>

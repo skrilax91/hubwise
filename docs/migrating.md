@@ -22,9 +22,16 @@ With `contacts = hs.objects(Contact)`:
 | `crm.contacts.basic_api.create(...)` | `contacts.create(Contact(...))`, with `links=[...]` for its associations |
 | `crm.contacts.basic_api.update(id, ...)` | `contacts.update(contact)` |
 | `crm.contacts.basic_api.archive(id)` | `contacts.archive(id)` |
+| `crm.contacts.basic_api.merge(...)` | `contacts.merge(duplicate, into=contact)` |
 | `crm.contacts.get_all()` | `contacts.list()` |
 | `crm.contacts.search_api.do_search(...)` | `contacts.search(...)` |
 | `crm.contacts.batch_api.create(...)` | `contacts.create_many(...)` |
+| `crm.contacts.batch_api.read(...)` | `contacts.get_many(...)` |
+| `crm.contacts.batch_api.update(...)` | `contacts.update_many(...)` |
+| `crm.contacts.batch_api.upsert(...)` | `contacts.upsert_many(...)` |
+| `crm.contacts.batch_api.archive(...)` | `contacts.archive_many(...)` |
+| `properties_with_history=["email"]` | `contacts.history(id, Contact.email)`, or `history_many(ids, ...)` |
+| `archived=True` | the same, on `get`, `list` and `get_many` |
 | `crm.associations.v4.basic_api.create_default(...)` | `associations.create(...)` |
 | `crm.associations.v4.basic_api.get_page(...)` | `associations.list(...)` |
 | `crm.associations.v4.batch_api.create(...)` | `associations.create_many(...)` |

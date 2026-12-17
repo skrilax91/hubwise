@@ -12,7 +12,7 @@ New here? Start with [Getting started](getting-started.md). Coming from `hubspot
 
 **Work with records**
 
-- [Records](records.md): read, create, update, archive and merge
+- [Records](records.md): read, create, update, archive and merge them, and see their past values
 - [Searching](search.md): filters, sorting, large result sets
 - [Batches](batches.md): write many records and handle partial failures
 - [Associations](associations.md): link records together

@@ -5,10 +5,13 @@ Every batch method takes any number of inputs and splits them into requests.
 | Method | Input |
 | --- | --- |
 | `get_many(ids)` | IDs, or values of a unique property with `key=Contact.email` |
-| `create_many(objects)` | new objects |
+| `history_many(objects_or_ids, Contact.email)` | objects or IDs, to read the [past values](records.md#property-history) of a property |
+| `create_many(objects)` | new objects, with their [links](associations.md#create-a-record-with-its-links) if needed |
 | `update_many(objects)` | objects with an ID, the unchanged ones are skipped |
 | `upsert_many(objects, key=Contact.email)` | objects to create or update, matched on a unique property |
 | `archive_many(objects_or_ids)` | objects or IDs |
+
+`hs.associations` has its own: [`create_many`, `list_many` and `delete_many`](associations.md#many-links).
 
 ## Handle failures
 
@@ -66,7 +69,7 @@ hubwise then looks for the invalid input by sending half of the request, then ha
 
 - One invalid object costs about 8 more requests. Nothing is added when all inputs are valid.
 - If HubSpot accepts nothing during a search, hubwise tries 3 other inputs of the request alone. If they are rejected too, the problem most likely concerns every object, such as a property that does not exist. hubwise stops there, after about 11 requests, and reports the remaining inputs of that request in a single failure.
-- `create_many` is never split, because sending a creation twice could make duplicates. HubSpot already sorts invalid values for this one.
+- `create_many` is never split, because sending a creation twice could make duplicates. HubSpot already sorts invalid values for this one, but not invalid [links](associations.md#create-a-record-with-its-links): a single one rejects its whole request, and nothing is created.
 
 ## After a batch
 
