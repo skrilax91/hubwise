@@ -1,4 +1,4 @@
-"""Settings of a HubSpot account: properties, custom objects, pipelines and owners."""
+"""Settings of a HubSpot account: properties, custom objects, pipelines, owners and lists."""
 
 from collections.abc import Iterable
 from datetime import datetime
@@ -17,6 +17,7 @@ __all__ = [
     "PropertyGroup",
     "PropertyGroupChanges",
     "PropertyOption",
+    "RecordList",
     "SchemaAssociation",
     "SchemaChanges",
     "SchemaLabels",
@@ -247,6 +248,19 @@ class Owner(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
     user_id: int | None = None
     teams: tuple[Team, ...] = ()
     archived: bool = False
+
+
+class RecordList(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
+    """A list of records of one type. HubSpot fills it by itself when ``processing_type`` is ``DYNAMIC``."""
+
+    id: str = msgspec.field(name="listId")
+    name: str
+    object_type_id: str
+    processing_type: str
+    processing_status: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    deleted_at: datetime | None = None
 
 
 def changes_to_wire(changes: PropertyChanges | PropertyGroupChanges | PipelineChanges | StageChanges) -> dict[str, Any]:

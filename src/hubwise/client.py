@@ -11,6 +11,7 @@ from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.version import BASE_URL, DEFAULT_API_VERSION, check_version
 from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
 from hubwise.crm.associations import Associations, AsyncAssociations
+from hubwise.crm.lists import AsyncLists, Lists
 from hubwise.crm.objects import AsyncObjects, Objects
 from hubwise.crm.owners import AsyncOwners, Owners
 from hubwise.crm.pipelines import AsyncPipelines, Pipelines
@@ -55,6 +56,7 @@ class Client:
         self.pipelines = Pipelines(self._transport, api_version)
         self.owners = Owners(self._transport, api_version)
         self.schemas = Schemas(self._transport, api_version)
+        self.lists = Lists(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> Objects[M]:
         """Access the records described by ``model``."""
@@ -125,6 +127,7 @@ class AsyncClient:
         self.pipelines = AsyncPipelines(self._transport, api_version)
         self.owners = AsyncOwners(self._transport, api_version)
         self.schemas = AsyncSchemas(self._transport, api_version)
+        self.lists = AsyncLists(self._transport, api_version, max_concurrency)
 
     def objects[M: CrmObject](self, model: type[M]) -> AsyncObjects[M]:
         """Access the records described by ``model``."""
