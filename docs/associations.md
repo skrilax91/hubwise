@@ -1,5 +1,7 @@
 # Associations
 
+Associations link records together, such as a contact and the company they work for.
+
 ```python
 from hubwise import AssociationType, Client, Company, Contact, ObjectRef
 

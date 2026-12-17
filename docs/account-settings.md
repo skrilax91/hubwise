@@ -28,8 +28,11 @@ with Client("token") as hs:
 
 See HubSpot's [properties guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) for the valid combinations of `type` and `field_type`. A `bool` property needs two options, with the values `"true"` and `"false"`.
 
-> [!WARNING]
-> To add an option, pass the existing ones too. HubSpot overwrites the fields it receives, so an option you leave out may be lost.
+:::warning
+
+To add an option, pass the existing ones too. HubSpot overwrites the fields it receives, so an option you leave out may be lost.
+
+:::
 
 ```python
 from hubwise import Client, Contact, PropertyOption
@@ -107,8 +110,11 @@ with Client("token") as hs:
 - Activities, such as notes, tasks and calls, are always related to your object.
 - The other type can be a custom object too. HubSpot then refuses to delete it until you remove the relation.
 
-> [!NOTE]
-> HubSpot accepts these two calls but does not list them in its reference, so it may change them without notice.
+:::note
+
+HubSpot accepts these two calls but does not list them in its reference, so it may change them without notice.
+
+:::
 
 ### Delete a custom object
 
@@ -120,8 +126,11 @@ with Client("token") as hs:
     hs.schemas.purge("2-1234567")  # deletes it for good
 ```
 
-> [!WARNING]
-> Creating an object with the name of an archived one also deletes the archived one for good.
+:::warning
+
+Creating an object with the name of an archived one also deletes the archived one for good.
+
+:::
 
 ### Copy a custom object to another account
 
@@ -171,8 +180,11 @@ with Client("token") as hs:
 
 Deleting a pipeline or a stage that records still use raises `BadRequestError`. Move the records first, or pass `force=True` to delete it anyway.
 
-> [!WARNING]
-> Do not rely on this protection right after assigning records. HubSpot takes several seconds to notice them, and accepts the deletion in the meantime.
+:::warning
+
+Do not rely on this protection right after assigning records. HubSpot takes several seconds to notice them, and accepts the deletion in the meantime.
+
+:::
 
 ## Owners
 

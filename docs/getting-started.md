@@ -1,5 +1,7 @@
 # Getting started
 
+Install hubwise, get a token, and create your first contact.
+
 ## Install
 
 hubwise requires Python 3.14 or later.
@@ -60,4 +62,4 @@ from hubwise import Client
 hs = Client("token", api_version="2026-03")
 ```
 
-Next: [declare your own models](models.md).
+Next: [declare your own models](models.md), then [read and write records](records.md).

@@ -1,5 +1,7 @@
 # Reliability
 
+hubwise paces its requests, repeats those that failed when it is safe, and raises precise errors for the rest. The default settings suit most projects.
+
 ## Quotas
 
 The client spaces out its requests to stay within your quotas. It starts with values that suit every HubSpot plan, then follows the general limit that HubSpot announces in its responses, so there is nothing to set for most projects.

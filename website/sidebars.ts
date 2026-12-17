@@ -1,0 +1,28 @@
+import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
+
+const group = (label: string, items: (string | { type: "doc"; id: string; label: string })[]) => ({
+  type: "category" as const,
+  label,
+  collapsible: false,
+  items,
+});
+
+const sidebars: SidebarsConfig = {
+  docs: [
+    "README",
+    group("First steps", [
+      "getting-started",
+      "models",
+      { type: "doc", id: "migrating", label: "Migrating" },
+    ]),
+    group("Work with records", ["records", "search", "batches", "associations", "lists", "imports-exports"]),
+    group("Manage an account", [
+      { type: "doc", id: "account-settings", label: "Account settings" },
+      "files",
+    ]),
+    group("Run in production", ["authentication", "reliability", "webhooks", "raw-requests"]),
+    group("Contribute", ["architecture"]),
+  ],
+};
+
+export default sidebars;

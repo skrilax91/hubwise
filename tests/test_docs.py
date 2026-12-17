@@ -9,7 +9,11 @@ import pytest
 import hubwise
 
 ROOT = Path(__file__).parent.parent
-PAGES = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+PAGES = [
+    ROOT / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+    *sorted((ROOT / "website/src/examples").glob("*.md")),
+]
 SNIPPETS = [
     pytest.param(code, id=f"{page.name}-{index}")
     for page in PAGES

@@ -1,0 +1,196 @@
+.hero {
+  background: linear-gradient(120deg, #1e1b4b, #134e4a);
+  color: #fff;
+  padding: 5rem 1.5rem;
+}
+
+.heroInner {
+  align-items: center;
+  display: grid;
+  gap: 4rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0 auto;
+  max-width: 1140px;
+}
+
+.hero h1 {
+  color: inherit;
+  font-size: clamp(2.4rem, 5.5vw, 4rem);
+  line-height: 1.04;
+  margin: 0 0 1.25rem;
+  max-width: 14ch;
+  text-wrap: balance;
+}
+
+.lead {
+  color: #c7d2fe;
+  font-size: 1.2rem;
+  line-height: 1.55;
+  margin-bottom: 2rem;
+  max-width: 34rem;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.75rem;
+  margin-bottom: 2.25rem;
+}
+
+.primary,
+.primary:hover {
+  background: #fbbf24;
+  border-radius: 8px;
+  color: #1e1b4b;
+  font-weight: 700;
+  padding: 0.7rem 1.4rem;
+  text-decoration: none;
+}
+
+.primary:hover {
+  background: #fcd34d;
+}
+
+.secondary,
+.secondary:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: #5eead4;
+  text-underline-offset: 0.3em;
+}
+
+.hero a:focus-visible {
+  outline: 3px solid #5eead4;
+  outline-offset: 3px;
+}
+
+.install {
+  --ifm-leading: 0;
+  max-width: 24rem;
+}
+
+.install :global(.theme-code-block) {
+  background: rgb(0 0 0 / 30%);
+  border-color: rgb(255 255 255 / 15%);
+}
+
+.install pre {
+  background: none !important;
+  color: #fff !important;
+}
+
+.install pre * {
+  color: inherit !important;
+  font-style: normal !important;
+}
+
+.install p {
+  color: #c7d2fe;
+  font-size: 0.875rem;
+  margin: 0.75rem 0 0;
+}
+
+.owl {
+  height: auto;
+  width: clamp(180px, 24vw, 280px);
+}
+
+.section {
+  margin: 0 auto;
+  max-width: calc(1140px + 3rem);
+  padding: 4.5rem 1.5rem 0;
+}
+
+.section:last-child {
+  padding-bottom: 5rem;
+}
+
+.section h2 {
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  margin-bottom: 0.5rem;
+  text-wrap: balance;
+}
+
+.intro {
+  color: var(--ifm-color-content-secondary);
+  font-size: 1.1rem;
+  margin-bottom: 1.5rem;
+}
+
+.exchange {
+  align-items: start;
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.guarantees {
+  display: grid;
+  gap: 2.25rem 3rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+}
+
+.guarantees h3 {
+  font-size: 1.15rem;
+  margin-bottom: 0.4rem;
+}
+
+.guarantees p {
+  color: var(--ifm-color-content-secondary);
+  margin: 0;
+}
+
+.deadlines {
+  align-items: center;
+  background: var(--hubwise-tint);
+  border-radius: 16px;
+  display: grid;
+  gap: 2rem 4rem;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  padding: 2.5rem;
+}
+
+.deadlines dl {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+}
+
+.deadlines dt {
+  color: var(--ifm-color-content-secondary);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.deadlines dd {
+  font-family: var(--ifm-heading-font-family);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .hero {
+    padding: 3rem 1.5rem;
+  }
+
+  .heroInner,
+  .exchange,
+  .deadlines {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owl {
+    display: none;
+  }
+
+  .deadlines {
+    padding: 1.75rem;
+  }
+}
