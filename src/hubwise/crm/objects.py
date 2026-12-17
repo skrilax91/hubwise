@@ -142,7 +142,7 @@ class ObjectOperations[M: CrmObject]:
                 operation=self._batch(action, {"inputs": inputs}, idempotent=idempotent),
                 succeeded=tracker.succeeded,
                 locate=tracker.locate,
-                echoes=True,
+                input_of=lambda obj: obj,
             )
 
         # Sending a creation twice could make duplicates.

@@ -14,6 +14,7 @@ from hubwise import (
     InMemoryRateLimiter,
     NotFoundError,
     Quota,
+    Ticket,
 )
 
 from .conftest import Retry, Trash
@@ -196,3 +197,14 @@ def test_quotas_given_by_hubspot(token: str) -> None:
     assert window.interval == 10
     assert search is not None
     assert search.daily_remaining
+
+
+def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
+    tickets = hs.objects(Ticket)
+    ticket = trash.add(Ticket(subject=unique, content="Help", pipeline="0", stage="1", priority="HIGH"))
+    tickets.create(ticket)
+    ticket.stage = "2"
+    tickets.update(ticket)
+    found = tickets.get(ticket.ref.id)
+    assert (found.subject, found.content, found.stage, found.priority) == (unique, "Help", "2", "HIGH")
+    eventually(lambda: tickets.count(Ticket.subject == unique) == 1)

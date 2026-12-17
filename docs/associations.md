@@ -34,12 +34,23 @@ Type IDs depend on the direction: contact to company and company to contact have
 ## Many links
 
 ```python
-from hubwise import Client, ObjectRef
-
-pairs = [(ObjectRef("contacts", str(i)), ObjectRef("companies", "2")) for i in range(1000)]
+from hubwise import Client, Company, Contact, ObjectRef
 
 with Client("token") as hs:
-    hs.associations.create_many(pairs).raise_for_failures()
+    contacts = list(hs.objects(Contact).list(limit=1000))
+    acme = ObjectRef("companies", "2")
+
+    hs.associations.create_many((contact, acme) for contact in contacts).raise_for_failures()
+
+    result = hs.associations.list_many(contacts, Company)
+    for contact, links in result.succeeded:
+        print(contact.email, [link.to.id for link in links])
+
+    hs.associations.delete_many((contact, acme) for contact in contacts).raise_for_failures()
 ```
 
-You can mix object types. The result works like any other [batch](batches.md).
+- The results work like any other [batch](batches.md). You can mix object types.
+- `list_many` fetches the links of up to 1,000 records per request, instead of one. `links` is empty when a record has none.
+- `delete_many` removes every link between the two records of a pair. Removing a link that does not exist is not an error.
+
+**Keep your IDs up to date after a merge.** For the old ID of a merged record, or an ID that does not exist, HubSpot answers that there is no link, and that the deletion worked, without removing anything. Fetch the record to get its current ID.

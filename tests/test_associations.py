@@ -88,3 +88,69 @@ async def test_async(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
     assert result.ok
     assert result.succeeded == [(JANE, ACME)]
     assert hubspot.body()["inputs"][0]["types"] == [{"associationCategory": "USER_DEFINED", "associationTypeId": 36}]
+
+
+def unlinked(id: str) -> dict[str, object]:
+    return {
+        "category": "OBJECT_NOT_FOUND",
+        "subCategory": "crm.associations.NO_ASSOCIATIONS_FOUND",
+        "message": "No company is associated with this contact.",
+        "context": {"fromObjectId": [id]},
+    }
+
+
+def test_list_many(client: Client, hubspot: FakeHubSpot) -> None:
+    alone, wrong = Contact(id="2"), ObjectRef("contacts", "abc")
+    invalid = {"message": "abc is not a valid ID", "category": "VALIDATION_ERROR", "context": {"id": ["abc"]}}
+    results = [{"from": {"id": "1"}, "to": [LINKED]}]
+    hubspot.script(reply(207, {"results": results, "errors": [unlinked("2"), invalid]}))
+    sources: list[Contact | ObjectRef] = [JANE, alone, wrong, Contact(id="1")]
+    result = client.associations.list_many(sources, Company)
+    assert hubspot.path() == "/crm/associations/2026-09/contacts/companies/batch/read"
+    assert hubspot.body() == {"inputs": [{"id": "1"}, {"id": "2"}, {"id": "abc"}]}
+    links = dict(result.succeeded)
+    assert [(link.to, link.types) for link in links[JANE]] == [(ObjectRef("companies", "9"), (MANAGER,))]
+    assert links[alone] == ()
+    assert [failure.inputs for failure in result.failed] == [(wrong,)]
+
+
+def test_list_many_never_leaves_links_out(client: Client, hubspot: FakeHubSpot) -> None:
+    truncated, silent = ObjectRef("contacts", "1"), ObjectRef("contacts", "2")
+    page = {"from": {"id": "1"}, "to": [LINKED], "paging": {"next": {"after": "x"}}}
+    hubspot.script(reply(json={"results": [page]}))
+    result = client.associations.list_many([truncated, silent], "companies")
+    assert result.succeeded == []
+    assert [failure.inputs for failure in result.failed] == [(truncated,), (silent,)]
+    assert result.unanswered == [silent]
+
+
+def test_delete_many(client: Client, hubspot: FakeHubSpot) -> None:
+    deal = ObjectRef("deals", "5")
+    pairs = [(ObjectRef("contacts", str(i)), ACME) for i in range(101)]
+    hubspot.script(reply(204), reply(204), reply(204))
+    result = client.associations.delete_many([*pairs, (JANE, deal)])
+    assert result.ok
+    assert result.succeeded == [*pairs, (JANE, deal)]
+    assert [len(hubspot.body(index)["inputs"]) for index in range(3)] == [100, 1, 1]
+    assert hubspot.path(0) == "/crm/associations/2026-09/contacts/companies/batch/archive"
+    assert hubspot.path(2) == "/crm/associations/2026-09/contacts/deals/batch/archive"
+    assert hubspot.body(2) == {"inputs": [{"from": {"id": "1"}, "to": [{"id": "5"}]}]}
+
+
+def test_delete_many_failures(client: Client, hubspot: FakeHubSpot) -> None:
+    wrong = (ObjectRef("contacts", "abc"), ACME)
+    invalid = {"message": "abc is not a valid ID", "context": {"id": ["abc"]}}
+    hubspot.script(reply(207, {"errors": [invalid]}), reply(207, {"errors": [{"message": "unclear"}]}))
+    result = client.associations.delete_many([(JANE, ACME), wrong])
+    assert result.succeeded == [(JANE, ACME)]
+    assert result.failed[0].inputs == (wrong,)
+    unclear = client.associations.delete_many([(JANE, ACME), wrong])
+    assert unclear.succeeded == []
+    assert unclear.failed[0].inputs == ((JANE, ACME), wrong)
+
+
+async def test_async_list_and_delete_many(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(207, {"errors": [unlinked("1")]}), reply(204))
+    links = await aclient.associations.list_many([JANE], Company)
+    assert links.succeeded == [(JANE, ())]
+    assert (await aclient.associations.delete_many([(JANE, ACME)])).succeeded == [(JANE, ACME)]
