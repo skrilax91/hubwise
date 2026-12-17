@@ -9,6 +9,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 - `hs.objects(model, properties=...)`: choose at runtime the properties to read.
 - A `Retry-After` header that holds a date is honored.
 - `QuotaObserver` and `AsyncQuotaObserver`: a rate limiter can be told when each request ends, with the quotas that HubSpot gives in its response.
+- The default limiter follows the general limit of the account: 190 requests per 10 seconds instead of 100 on Professional and Enterprise accounts. Limits given with `RateLimits` are kept. **If several processes share a token, divide the quota between them with `RateLimits(default=...)`.**
 
 ## 0.8.0 (2026-12-17)
 

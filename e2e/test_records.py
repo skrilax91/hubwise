@@ -14,7 +14,6 @@ from hubwise import (
     InMemoryRateLimiter,
     NotFoundError,
     Quota,
-    QuotaObserver,
 )
 
 from .conftest import Retry, Trash
@@ -181,7 +180,7 @@ def test_errors_keep_the_whole_answer(hs: Client, trash: Trash, unique: str) -> 
 
 
 def test_quotas_given_by_hubspot(token: str) -> None:
-    class Observer(InMemoryRateLimiter, QuotaObserver):
+    class Observer(InMemoryRateLimiter):
         seen: ClassVar[list[Quota | None]] = []
 
         @override

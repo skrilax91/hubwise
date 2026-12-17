@@ -155,6 +155,33 @@ def test_sliding_window() -> None:
     assert limiter.reserve("default") == 0.0
 
 
+def test_limiter_adjusts_to_the_account() -> None:
+    now = 0.0
+    limiter = InMemoryRateLimiter(clock=lambda: now)
+    assert [limiter.reserve("default") for _ in range(101)][-2:] == [0.0, 10.0]
+    limiter.completed("default", Quota(limit=190, remaining=0, interval=10.0))
+    # 90 more requests fit in the window.
+    assert [limiter.reserve("default") for _ in range(91)][-2:] == [0.0, 10.0]
+    now = 100.0
+    limiter.completed("default", Quota(limit=2, interval=5.0))
+    assert [limiter.reserve("default") for _ in range(3)] == [0.0, 0.0, 5.0]
+
+
+def test_limiter_ignores_what_is_not_the_general_limit() -> None:
+    limiter = InMemoryRateLimiter(clock=lambda: 0.0)
+    limiter.completed("associations", Quota(limit=1, interval=10.0))
+    for quota in (None, Quota(daily_limit=1, daily_remaining=0), Quota(limit=0, interval=10.0)):
+        limiter.completed("default", quota)
+    assert limiter.reserve("associations") == limiter.reserve("associations") == 0.0
+    assert limiter.reserve("default") == limiter.reserve("default") == 0.0
+
+
+async def test_chosen_limits_are_kept() -> None:
+    limiter = InMemoryRateLimiter(RateLimits(default=1), clock=lambda: 0.0)
+    await limiter.acompleted("default", Quota(limit=190, interval=10.0))
+    assert [await limiter.areserve("default") for _ in range(2)] == [0.0, 10.0]
+
+
 def test_limiter_delays_requests(hubspot: FakeHubSpot, sleeps: list[float]) -> None:
     hubspot.script(reply(), reply())
     limiter = InMemoryRateLimiter(RateLimits(default=1), clock=lambda: 0.0)

@@ -2,7 +2,9 @@
 
 ## Quotas
 
-The client spaces out its requests to stay within your quotas. The default values suit every HubSpot plan. On Professional and Enterprise accounts, private apps can go faster:
+The client spaces out its requests to stay within your quotas. It starts with values that suit every HubSpot plan, then follows the general limit that HubSpot announces in its responses, so there is nothing to set for most projects.
+
+HubSpot does not announce the limits of searches and associations. On Professional and Enterprise accounts, private apps can link records faster:
 
 ```python
 from hubwise import Client, InMemoryRateLimiter, RateLimits
@@ -12,17 +14,19 @@ hs = Client("token", rate_limiter=InMemoryRateLimiter(RateLimits.professional())
 
 | | Default | `professional()` |
 | --- | --- | --- |
-| Requests per 10 seconds | 100 | 190 |
+| Requests per 10 seconds | 100, then the limit of the account | 190 |
 | Association requests per 10 seconds | 100 | 150 |
 | Searches per second | 5 | 5 |
 
-See [HubSpot's usage guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) for your exact limits.
+The limits you give are kept as they are, whatever HubSpot announces. See [HubSpot's usage guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) for your exact limits.
+
+During a long burst, HubSpot may still refuse a few requests, as it does not count them exactly like the limiter. They are [sent again](#retries).
 
 The limiter works within one process. If several clients use the same token in a process, give them the same limiter.
 
 ### Several processes
 
-If several processes use the same token, the simplest solution is to divide the quota between them, with `RateLimits(default=...)`.
+If several processes use the same token, the simplest solution is to divide the quota between them, with `RateLimits(default=...)`. Without it, each process follows the limit of the whole account, and HubSpot refuses more requests.
 
 To share the quota instead, use a library made for that. `rate_limiter` accepts any object with a `reserve` method (`areserve` for `AsyncClient`). It receives the quota to use, `"default"`, `"associations"` or `"search"`, and returns the number of seconds to wait, or `0` if it has already waited.
 
@@ -115,6 +119,7 @@ class CarefulLimiter(QuotaObserver):
 
     def completed(self, bucket: Bucket, quota: Quota | None) -> None:
         self._running.release()
+        self._limiter.completed(bucket, quota)
         if quota and quota.daily_remaining is not None:
             self._daily_remaining = quota.daily_remaining
 
@@ -123,7 +128,7 @@ hs = Client("token", rate_limiter=CarefulLimiter())
 ```
 
 - `completed` is called once for each `reserve` that returned, even if the request failed. Each retry is a new request.
-- `limit`, `remaining` and `interval` describe the short window, `daily_limit` and `daily_remaining` the day. Any of them can be `None`: searches and associations only give the daily quota.
+- `limit`, `remaining` and `interval` describe the short window, `daily_limit` and `daily_remaining` the day. Any of them can be `None`: searches, for example, only give the daily quota.
 - `quota` is `None` when there is no response, or when it says nothing about quotas.
 - This example stops until you create another limiter: a real one would try again the next day.
 
