@@ -8,6 +8,7 @@
 4. [Batches](batches.md): write many records and handle partial failures
 5. [Associations](associations.md): link records together
 6. [Properties, custom objects, pipelines and owners](account-settings.md): read and change the settings of an account
+7. [Lists](lists.md): read lists, add and remove their members
 
 **Go further**
 

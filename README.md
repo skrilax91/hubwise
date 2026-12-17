@@ -77,7 +77,7 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [x] Command line tool that generates your models from your HubSpot account
 - [x] Webhooks: signatures and events
 - [x] Custom objects: create and change them
-- [ ] Lists
+- [x] Lists and their members
 - [ ] Files, imports and exports
 
 Something missing? [Open an issue](https://github.com/skrilax91/hubwise/issues/new/choose) or vote for an existing one with 👍.

@@ -5,7 +5,18 @@ from typing import Any
 
 import msgspec
 
-__all__ = ["AssociatedObject", "AssociationSpec", "Batch", "Page", "Record"]
+__all__ = [
+    "AssociatedObject",
+    "AssociationSpec",
+    "Batch",
+    "ItemError",
+    "ListEnvelope",
+    "ListMember",
+    "ListSearch",
+    "ListUpdate",
+    "Page",
+    "Record",
+]
 
 
 class Wire(msgspec.Struct, rename="camel", kw_only=True):
@@ -60,3 +71,25 @@ class AssociationSpec(Wire):
 class AssociatedObject(Wire):
     to_object_id: str | int
     association_types: list[AssociationSpec] = []
+
+
+class ListEnvelope[T](Wire):
+    list: T
+
+
+class ListMember(Wire):
+    record_id: str
+
+
+class ListSearch[T](Wire):
+    lists: list[T]
+    offset: int = 0
+    has_more: bool = False
+
+    @property
+    def next_offset(self) -> int | None:
+        return self.offset if self.has_more and self.lists else None
+
+
+class ListUpdate(Wire):
+    record_ids_missing: list[str] = []

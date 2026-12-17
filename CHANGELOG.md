@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `hs.lists`: read lists and their members, add and remove members.
+
 ## 0.6.0 (2026-12-17)
 
 - `hs.schemas.add_association` and `remove_association`: relate a custom object to another type after its creation.
