@@ -1,8 +1,8 @@
 """Typed CRM records with change tracking."""
 
 import annotationlib
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, get_origin, overload, override
@@ -12,9 +12,9 @@ from hubwise.models.codecs import Codec, codec_for
 from hubwise.models.filters import Condition, Filter, Sort
 
 if TYPE_CHECKING:
-    from hubwise._core.wire import Record
+    from hubwise._core.wire import Record, Version
 
-__all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop"]
+__all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop", "PropertyVersion"]
 
 type ObjectType = type[CrmObject] | str
 
@@ -57,7 +57,9 @@ class Prop[T]:
     def __get__(self, instance: CrmObject | None, owner: type[CrmObject]) -> Self | T | None:
         if instance is None:
             return self
-        raw = instance[self.name]
+        return self._decode(instance[self.name], owner)
+
+    def _decode(self, raw: str | None, owner: type[CrmObject]) -> T | None:
         if not raw:
             return None
         try:
@@ -152,6 +154,31 @@ class Prop[T]:
         return Filter(((Condition(self.name, operator, value, high_value, values),),))
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PropertyVersion[T]:
+    """A value that a property had, from ``changed_at`` until the next version.
+
+    ``source`` tells what wrote it, such as ``CRM_UI`` or ``INTEGRATION``, and ``user_id`` who did, when
+    HubSpot knows. ``raw`` is the text stored by HubSpot.
+    """
+
+    raw: str | None
+    changed_at: datetime
+    source: str | None = None
+    source_id: str | None = None
+    source_label: str | None = None
+    user_id: int | None = None
+    _read: Callable[[str | None], T | None] = field(repr=False, compare=False)
+
+    @property
+    def value(self) -> T | None:
+        """The value, with the type of the property.
+
+        It is decoded when you read it, as old values may not match the current type.
+        """
+        return self._read(self.raw)
+
+
 class CrmObject:
     """Base class of CRM records.
 
@@ -173,6 +200,7 @@ class CrmObject:
     archived: bool
     _values: dict[str, str | None]
     _changes: dict[str, str | None]
+    _history: Mapping[str, Sequence[Version]]
 
     def __init_subclass__(cls, *, object_type: str | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -208,6 +236,7 @@ class CrmObject:
         self.archived = False
         self._values = {}
         self._changes = {}
+        self._history = {}
 
     @classmethod
     def property_names(cls) -> tuple[str, ...]:
@@ -230,6 +259,34 @@ class CrmObject:
     def changes(self) -> Mapping[str, str | None]:
         """Raw values that have not been sent to HubSpot yet."""
         return MappingProxyType(dict(self._changes))
+
+    @overload
+    def history[T](self, prop: Prop[T]) -> tuple[PropertyVersion[T], ...]: ...
+    @overload
+    def history(self, prop: str) -> tuple[PropertyVersion[str], ...]: ...
+    def history(self, prop: Prop[Any] | str) -> tuple[PropertyVersion[Any], ...]:
+        """Every value a property had, latest first.
+
+        It must have been requested with ``hs.objects(..., history=[...])``, and is dropped by an update.
+        """
+        name = prop if isinstance(prop, str) else prop.name
+        if name not in self._history:
+            raise ValueError(f"the history of {name!r} was not read: request it with hs.objects(..., history=[...])")
+        read: Callable[[str | None], Any] = (
+            (lambda raw: raw or None) if isinstance(prop, str) else (lambda raw: prop._decode(raw, type(self)))
+        )
+        return tuple(
+            PropertyVersion(
+                raw=version.value,
+                changed_at=version.timestamp,
+                source=version.source_type,
+                source_id=version.source_id,
+                source_label=version.source_label,
+                user_id=None if version.updated_by_user_id is None else int(version.updated_by_user_id),
+                _read=read,
+            )
+            for version in self._history[name]
+        )
 
     def __getitem__(self, name: str) -> str | None:
         """Read a raw value by HubSpot property name, declared on the model or not."""
@@ -270,6 +327,7 @@ class CrmObject:
         self.created_at = record.created_at
         self.updated_at = record.updated_at
         self.archived = record.archived
+        self._history = record.properties_with_history
         self._values.update(sent)
         self._values.update(record.properties)
         for name, value in sent.items():
@@ -278,7 +336,18 @@ class CrmObject:
 
 
 RESERVED = frozenset(
-    {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
+    {
+        "archived",
+        "changes",
+        "created_at",
+        "history",
+        "id",
+        "object_type",
+        "properties",
+        "property_names",
+        "ref",
+        "updated_at",
+    }
 )
 
 

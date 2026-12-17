@@ -17,7 +17,8 @@ __all__ = ["AsyncObjects", "Objects"]
 type Key = Prop[Any] | str
 
 _BATCH_SIZE = 100
-_LIST_PAGE_SIZE = 100
+_PAGE_SIZE = 100
+_HISTORY_PAGE_SIZE = 50
 
 _decode_record = decoder(Record)
 _decode_page = decoder(Page[Record])
@@ -31,21 +32,26 @@ def _decode_empty_batch(content: bytes) -> Batch[Record]:
 class ObjectOperations[M: CrmObject]:
     """Builds the operations of one object type. Shared by both clients, performs no I/O."""
 
-    def __init__(self, model: type[M], api_version: str, properties: Iterable[Key] | None) -> None:
+    def __init__(
+        self, model: type[M], api_version: str, properties: Iterable[Key] | None, history: Iterable[Key]
+    ) -> None:
         if not model.object_type:
             raise TypeError(f"{model.__name__} must declare an object_type")
         self.model = model
         self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
         self._properties = model.property_names() if properties is None else property_names(properties)
+        self._history = property_names(history)
+        # Records per request of a read.
+        self.page_size = _HISTORY_PAGE_SIZE if self._history else _PAGE_SIZE
 
     def get(self, id: str, key: Key | None) -> Operation[M]:
-        params = {"properties": ",".join(self._properties)}
+        params = self._selection()
         if key is not None:
             params["idProperty"] = _key_name(key)
         return Operation(Request(method="GET", path=self._record_path(id), params=params), self._decode)
 
     def list_page(self, after: str | None, limit: int) -> Operation[Page[Record]]:
-        params = {"properties": ",".join(self._properties), "limit": str(limit)}
+        params = {**self._selection(), "limit": str(limit)}
         if after is not None:
             params["after"] = after
         return Operation(Request(method="GET", path=self._path, params=params), _decode_page)
@@ -82,7 +88,7 @@ class ObjectOperations[M: CrmObject]:
             body: dict[str, Any] = {
                 "inputs": [{"id": id} for id in group],
                 "properties": list(self._properties),
-                "propertiesWithHistory": [],
+                "propertiesWithHistory": list(self._history),
             }
             if key is not None:
                 body["idProperty"] = _key_name(key)
@@ -93,7 +99,7 @@ class ObjectOperations[M: CrmObject]:
                 locate=_by_id(group),
             )
 
-        return [BatchPlan(inputs=dict.fromkeys(ids), size=_BATCH_SIZE, build=build)]
+        return [BatchPlan(inputs=dict.fromkeys(ids), size=self.page_size, build=build)]
 
     def create_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
         items = list(objects)
@@ -152,6 +158,12 @@ class ObjectOperations[M: CrmObject]:
         request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
         return Operation(request, _decode_empty_batch)
 
+    def _selection(self) -> dict[str, str]:
+        selection = {"properties": ",".join(self._properties)}
+        if self._history:
+            selection["propertiesWithHistory"] = ",".join(self._history)
+        return selection
+
     def _record_path(self, id: str) -> str:
         return f"{self._path}/{segment(id)}"
 
@@ -191,10 +203,15 @@ class Objects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.Client.objects`."""
 
     def __init__(
-        self, transport: SyncTransport, model: type[M], api_version: str, properties: Iterable[Key] | None
+        self,
+        transport: SyncTransport,
+        model: type[M],
+        api_version: str,
+        properties: Iterable[Key] | None,
+        history: Iterable[Key],
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties)
+        self._ops = ObjectOperations(model, api_version, properties, history)
 
     def get(self, id: str, *, key: Key | None = None) -> M:
         """Fetch a record by ID, or by the value of a unique property given as ``key``."""
@@ -205,7 +222,7 @@ class Objects[M: CrmObject]:
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, self._ops.page_size))))
             yield from map(self._ops.model._from_record, page.results)
             remaining -= len(page.results)
             after = page.after
@@ -281,10 +298,11 @@ class AsyncObjects[M: CrmObject]:
         model: type[M],
         api_version: str,
         properties: Iterable[Key] | None,
+        history: Iterable[Key],
         max_concurrency: int,
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties)
+        self._ops = ObjectOperations(model, api_version, properties, history)
         self._max_concurrency = max_concurrency
 
     async def get(self, id: str, *, key: Key | None = None) -> M:
@@ -296,7 +314,7 @@ class AsyncObjects[M: CrmObject]:
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, self._ops.page_size))))
             for record in page.results:
                 yield self._ops.model._from_record(record)
             remaining -= len(page.results)

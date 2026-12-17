@@ -208,3 +208,21 @@ def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> No
     found = tickets.get(ticket.ref.id)
     assert (found.subject, found.content, found.stage, found.priority) == (unique, "Help", "2", "HIGH")
     eventually(lambda: tickets.count(Ticket.subject == unique) == 1)
+
+
+def test_history(hs: Client, trash: Trash, unique: str) -> None:
+    contacts = hs.objects(Contact, history=[Contact.firstname, "lastname"])
+    contact = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))
+    contacts.create(contact)
+    for name in ("Joan", None):
+        contact.firstname = name
+        contacts.update(contact)
+
+    listed = list(contacts.list(limit=60))
+    assert all(found.history("lastname") is not None for found in listed)
+    for found in (contacts.get(contact.ref.id), contacts.get_many([contact.ref.id]).succeeded[0]):
+        versions = found.history(Contact.firstname)
+        assert [version.value for version in versions] == [None, "Joan", "Jane"]
+        assert versions[0].changed_at > versions[-1].changed_at
+        assert versions[0].source == "INTEGRATION"
+        assert found.history("lastname") == ()
