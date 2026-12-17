@@ -35,9 +35,12 @@ class Prop[T]:
 
     def __init__(self, name: str = "") -> None:
         self.name = name
+        # The model that declares the property.
+        self.owner: type[CrmObject] | None = None
         self._codec: Codec | None = None
 
-    def _bind(self, attribute: str, type_: Any) -> None:
+    def _bind(self, owner: type[CrmObject], attribute: str, type_: Any) -> None:
+        self.owner = owner
         self.name = self.name or attribute
         self._codec = codec_for(type_)
 
@@ -186,7 +189,7 @@ class CrmObject:
                 )
             declared = cls.__dict__.get(attribute)
             prop: Prop[Any] = declared if isinstance(declared, Prop) else Prop()
-            prop._bind(attribute, *get_args(annotation))
+            prop._bind(cls, attribute, *get_args(annotation))
             setattr(cls, attribute, prop)
             own[attribute] = prop
         cls._props = MappingProxyType({**cls._props, **own})

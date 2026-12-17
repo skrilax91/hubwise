@@ -18,12 +18,16 @@ from hubwise import (
 from hubwise.crm import (
     Associations,
     AsyncAssociations,
+    AsyncExports,
+    AsyncImports,
     AsyncLists,
     AsyncObjects,
     AsyncOwners,
     AsyncPipelines,
     AsyncProperties,
     AsyncSchemas,
+    Exports,
+    Imports,
     Lists,
     Objects,
     Owners,
@@ -31,6 +35,7 @@ from hubwise.crm import (
     Properties,
     Schemas,
 )
+from hubwise.files import AsyncFiles, Files
 
 from .conftest import FakeHubSpot, record, reply
 
@@ -54,6 +59,9 @@ def echo(request: httpx.Request) -> httpx.Response:
         (Associations, AsyncAssociations),
         (Client, AsyncClient),
         (Lists, AsyncLists),
+        (Files, AsyncFiles),
+        (Imports, AsyncImports),
+        (Exports, AsyncExports),
         (Owners, AsyncOwners),
         (Pipelines, AsyncPipelines),
         (Properties, AsyncProperties),

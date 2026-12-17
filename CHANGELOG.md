@@ -4,6 +4,11 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `hs.files`: upload, download, list, change and delete files, and manage their folders.
+- `hs.imports`: import one or several CSV or Excel files, linked or not, and follow the progress.
+- `hs.exports`: export the records that match filters, or the members of a list.
+- `hs.request` sends files, with `form` and `files`.
+
 ## 0.7.0 (2026-12-17)
 
 - `hs.lists`: read lists and their members, add and remove members.

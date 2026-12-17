@@ -4,7 +4,17 @@ from importlib.metadata import version
 
 from hubwise.auth import AsyncTokenProvider, TokenProvider
 from hubwise.client import DEFAULT_API_VERSION, AsyncClient, Client
-from hubwise.crm import Association, AssociationType, BatchFailure, BatchResult
+from hubwise.crm import (
+    Association,
+    AssociationType,
+    BatchFailure,
+    BatchResult,
+    Export,
+    Import,
+    ImportFailure,
+    ImportFile,
+    LinkTo,
+)
 from hubwise.errors import (
     APIConnectionError,
     APIError,
@@ -24,6 +34,7 @@ from hubwise.errors import (
     ServerError,
     WebhookDecodeError,
 )
+from hubwise.files import File, Folder
 from hubwise.models import (
     Company,
     Contact,
@@ -75,10 +86,17 @@ __all__ = [
     "Contact",
     "CrmObject",
     "Deal",
+    "Export",
+    "File",
     "Filter",
+    "Folder",
     "HubwiseError",
+    "Import",
+    "ImportFailure",
+    "ImportFile",
     "InMemoryRateLimiter",
     "InvalidSignatureError",
+    "LinkTo",
     "NotFoundError",
     "OAuthApp",
     "OAuthTokens",

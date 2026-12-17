@@ -78,7 +78,7 @@ Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blo
 - [x] Webhooks: signatures and events
 - [x] Custom objects: create and change them
 - [x] Lists and their members
-- [ ] Files, imports and exports
+- [x] Files, imports and exports
 
 Something missing? [Open an issue](https://github.com/skrilax91/hubwise/issues/new/choose) or vote for an existing one with 👍.
 
