@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.7.0 (2026-12-17)
+
 - `hs.lists`: read lists and their members, add and remove members.
 
 ## 0.6.0 (2026-12-17)
