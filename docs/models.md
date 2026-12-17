@@ -189,3 +189,26 @@ with Client("token") as hs:
 ```
 
 They replace those of the model, for every read made with `contacts`. A property of the model that is not in the list is `None`, even if it has a value in HubSpot. To add some instead, pass `[*Contact.property_names(), "favorite_color"]`.
+
+## Property history
+
+Read every value that a property had, the latest one first:
+
+```python
+from hubwise import Client, Deal
+
+with Client("token") as hs:
+    deals = hs.objects(Deal)
+    for version in deals.history("123", Deal.stage):
+        print(version.changed_at, version.value, version.source, version.user_id)
+
+    result = deals.history_many(["123", "456"], Deal.stage)
+    for deal_id, versions in result.succeeded:
+        print(deal_id, len(versions))
+```
+
+- Give objects or IDs. `history_many` works like any other [batch](batches.md), with 50 records per request.
+- `value` has the type of the property, and is `None` when it was cleared. It is decoded when you read it: an old choice that your enum does not have raises `PropertyDecodeError`, but `raw` always gives the text.
+- `source` tells what made the change, such as `CRM_UI`, `INTEGRATION` or `MERGE_OBJECTS`. `user_id` is the user, if HubSpot gives it. It matches `owner.user_id`, not `owner.id`.
+- The history is empty if the property never had a value, and also if it does not exist.
+- For a merged record, `history_many` gives its current ID, not the old one you passed.

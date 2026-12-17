@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from itertools import chain
 from types import MappingProxyType
-from typing import Any
+from typing import Any, overload
 from uuid import uuid4
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
@@ -13,15 +13,17 @@ from hubwise.crm.associations import DefaultLinkTypes, Link
 from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, rejected, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
 from hubwise.errors import APIError
-from hubwise.models.base import CrmObject, Prop, encode_changes, property_names
+from hubwise.models.base import CrmObject, Prop, PropertyVersion, encode_changes, property_names
 from hubwise.models.filters import Filter, Sort
 
 __all__ = ["AsyncObjects", "Objects"]
 
 type Key = Prop[Any] | str
+type History[T] = tuple[PropertyVersion[T], ...]
 
 _BATCH_SIZE = 100
 _LIST_PAGE_SIZE = 100
+_HISTORY_BATCH_SIZE = 50
 _NO_LINKS: Mapping[Any, Sequence[Link]] = MappingProxyType({})
 
 _decode_record = decoder(Record)
@@ -109,6 +111,44 @@ class ObjectOperations[M: CrmObject]:
             )
 
         return [BatchPlan(inputs=dict.fromkeys(ids), size=_BATCH_SIZE, build=build)]
+
+    def history(self, target: M | str, prop: Key) -> Operation[History[Any]]:
+        params = {"properties": _key_name(prop), "propertiesWithHistory": _key_name(prop)}
+        request = Request(method="GET", path=self._record_path(_id(target)), params=params)
+        return Operation(request, lambda content: self._versions(_decode_record(content), prop))
+
+    def history_many(
+        self, targets: Iterable[M | str], prop: Key
+    ) -> Iterable[BatchPlan[Record, tuple[str, History[Any]], str]]:
+        names = [_key_name(prop)]
+
+        def build(group: tuple[str, ...]) -> Chunk[Record, tuple[str, History[Any]], str]:
+            body = {"inputs": [{"id": id} for id in group], "properties": names, "propertiesWithHistory": names}
+            return Chunk(
+                inputs=group,
+                operation=self._batch("read", body, idempotent=True),
+                succeeded=lambda batch: [(record.id, self._versions(record, prop)) for record in batch.results],
+                locate=_by_id(group),
+            )
+
+        return [BatchPlan(inputs=dict.fromkeys(map(_id, targets)), size=_HISTORY_BATCH_SIZE, build=build)]
+
+    def _versions(self, record: Record, prop: Key) -> History[Any]:
+        def read(raw: str | None) -> Any:
+            return (raw or None) if isinstance(prop, str) else prop._decode(raw, self.model)
+
+        return tuple(
+            PropertyVersion(
+                raw=version.value,
+                changed_at=version.timestamp,
+                source=version.source_type,
+                source_id=version.source_id,
+                source_label=version.source_label,
+                user_id=None if version.updated_by_user_id is None else int(version.updated_by_user_id),
+                _read=read,
+            )
+            for version in record.properties_with_history.get(_key_name(prop), ())
+        )
 
     def create_many(self, objects: Sequence[M], links: Mapping[M, Sequence[Link]]) -> Iterable[BatchPlan[Record, M, M]]:
         for obj in objects:
@@ -296,6 +336,27 @@ class Objects[M: CrmObject]:
         """
         return run_batches(self._transport, self._ops.get_many(ids, key, archived))
 
+    @overload
+    def history[T](self, target: M | str, prop: Prop[T]) -> History[T]: ...
+    @overload
+    def history(self, target: M | str, prop: str) -> History[str]: ...
+    def history(self, target: M | str, prop: Key) -> History[Any]:
+        """Fetch every value that a property of a record had, latest first."""
+        return self._transport.execute(self._ops.history(target, prop))
+
+    @overload
+    def history_many[T](
+        self, targets: Iterable[M | str], prop: Prop[T]
+    ) -> BatchResult[tuple[str, History[T]], str]: ...
+    @overload
+    def history_many(self, targets: Iterable[M | str], prop: str) -> BatchResult[tuple[str, History[str]], str]: ...
+    def history_many(self, targets: Iterable[M | str], prop: Key) -> BatchResult[tuple[str, History[Any]], str]:
+        """Fetch every value that a property of each record had, in batches.
+
+        ``succeeded`` holds pairs of a record ID and its history, latest value first.
+        """
+        return run_batches(self._transport, self._ops.history_many(targets, prop))
+
     def create_many(self, objects: Iterable[M], *, links: Mapping[M, Sequence[Link]] = _NO_LINKS) -> BatchResult[M, M]:
         """Create records in batches.
 
@@ -422,6 +483,29 @@ class AsyncObjects[M: CrmObject]:
         With ``archived``, records in the recycle bin are found too, by ID only.
         """
         return await arun_batches(self._transport, self._ops.get_many(ids, key, archived), self._max_concurrency)
+
+    @overload
+    async def history[T](self, target: M | str, prop: Prop[T]) -> History[T]: ...
+    @overload
+    async def history(self, target: M | str, prop: str) -> History[str]: ...
+    async def history(self, target: M | str, prop: Key) -> History[Any]:
+        """Fetch every value that a property of a record had, latest first."""
+        return await self._transport.execute(self._ops.history(target, prop))
+
+    @overload
+    async def history_many[T](
+        self, targets: Iterable[M | str], prop: Prop[T]
+    ) -> BatchResult[tuple[str, History[T]], str]: ...
+    @overload
+    async def history_many(
+        self, targets: Iterable[M | str], prop: str
+    ) -> BatchResult[tuple[str, History[str]], str]: ...
+    async def history_many(self, targets: Iterable[M | str], prop: Key) -> BatchResult[tuple[str, History[Any]], str]:
+        """Fetch every value that a property of each record had, in concurrent batches.
+
+        ``succeeded`` holds pairs of a record ID and its history, latest value first.
+        """
+        return await arun_batches(self._transport, self._ops.history_many(targets, prop), self._max_concurrency)
 
     async def create_many(
         self, objects: Iterable[M], *, links: Mapping[M, Sequence[Link]] = _NO_LINKS
