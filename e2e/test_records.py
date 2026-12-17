@@ -211,18 +211,28 @@ def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> No
 
 
 def test_history(hs: Client, trash: Trash, unique: str) -> None:
-    contacts = hs.objects(Contact, history=[Contact.firstname, "lastname"])
+    contacts = hs.objects(Contact)
     contact = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))
     contacts.create(contact)
     for name in ("Joan", None):
         contact.firstname = name
         contacts.update(contact)
 
-    listed = list(contacts.list(limit=60))
-    assert all(found.history("lastname") is not None for found in listed)
-    for found in (contacts.get(contact.ref.id), contacts.get_many([contact.ref.id]).succeeded[0]):
-        versions = found.history(Contact.firstname)
+    result = contacts.history_many([contact, "1"], Contact.firstname)
+    assert [failure.inputs for failure in result.failed] == [("1",)]
+    [(id, listed)] = result.succeeded
+    assert id == contact.id
+    for versions in (contacts.history(contact, Contact.firstname), listed):
         assert [version.value for version in versions] == [None, "Joan", "Jane"]
         assert versions[0].changed_at > versions[-1].changed_at
         assert versions[0].source == "INTEGRATION"
-        assert found.history("lastname") == ()
+    assert contacts.history(contact, "lastname") == ()
+
+
+def test_history_is_sent_for_full_batches(hs: Client, trash: Trash, unique: str) -> None:
+    created = [Contact(email=f"{unique}{i}@example.com") for i in range(60)]
+    trash.add(*created)
+    hs.objects(Contact).create_many(created).raise_for_failures()
+    result = hs.objects(Contact).history_many(created, Contact.email)
+    assert result.ok
+    assert {id: versions[0].value for id, versions in result.succeeded} == {c.id: c.email for c in created}

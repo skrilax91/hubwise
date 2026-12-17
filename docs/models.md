@@ -167,19 +167,23 @@ They replace those of the model, for every read made with `contacts`. A property
 
 ## Property history
 
-List in `history` the properties whose past values you need:
+Read every value that a property had, the latest one first:
 
 ```python
 from hubwise import Client, Deal
 
 with Client("token") as hs:
-    deals = hs.objects(Deal, history=[Deal.stage])
-    deal = deals.get("123")
-    for version in deal.history(Deal.stage):
+    deals = hs.objects(Deal)
+    for version in deals.history("123", Deal.stage):
         print(version.changed_at, version.value, version.source, version.user_id)
+
+    result = deals.history_many(["123", "456"], Deal.stage)
+    for deal_id, versions in result.succeeded:
+        print(deal_id, len(versions))
 ```
 
-- The latest value comes first. `value` has the type of the property, and is `None` when it was cleared. It is decoded when you read it: an old choice that your enum does not have raises `PropertyDecodeError`, but `raw` always gives the text.
+- Give objects or IDs. `history_many` works like any other [batch](batches.md), with 50 records per request.
+- `value` has the type of the property, and is `None` when it was cleared. It is decoded when you read it: an old choice that your enum does not have raises `PropertyDecodeError`, but `raw` always gives the text.
 - `source` tells what made the change, such as `CRM_UI`, `INTEGRATION` or `MERGE_OBJECTS`. `user_id` is the user, if HubSpot gives it. It matches `owner.user_id`, not `owner.id`.
-- It works with `get`, `get_many` and `list`, which then read 50 records per request instead of 100. `search` does not return histories: give the IDs it finds to `get_many`.
-- An update drops the histories of the object, as they are out of date. Read it again to get them.
+- The history is empty if the property never had a value, and also if it does not exist.
+- For a merged record, `history_many` gives its current ID, not the old one you passed.

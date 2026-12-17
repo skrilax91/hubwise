@@ -1,7 +1,7 @@
 """Reading and writing CRM records."""
 
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
-from typing import Any
+from typing import Any, overload
 from uuid import uuid4
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
@@ -9,16 +9,17 @@ from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Page, Record
 from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
-from hubwise.models.base import CrmObject, Prop, encode_changes, property_names
+from hubwise.models.base import CrmObject, Prop, PropertyVersion, encode_changes, property_names
 from hubwise.models.filters import Filter, Sort
 
 __all__ = ["AsyncObjects", "Objects"]
 
 type Key = Prop[Any] | str
+type History[T] = tuple[PropertyVersion[T], ...]
 
 _BATCH_SIZE = 100
-_PAGE_SIZE = 100
-_HISTORY_PAGE_SIZE = 50
+_LIST_PAGE_SIZE = 100
+_HISTORY_BATCH_SIZE = 50
 
 _decode_record = decoder(Record)
 _decode_page = decoder(Page[Record])
@@ -32,26 +33,21 @@ def _decode_empty_batch(content: bytes) -> Batch[Record]:
 class ObjectOperations[M: CrmObject]:
     """Builds the operations of one object type. Shared by both clients, performs no I/O."""
 
-    def __init__(
-        self, model: type[M], api_version: str, properties: Iterable[Key] | None, history: Iterable[Key]
-    ) -> None:
+    def __init__(self, model: type[M], api_version: str, properties: Iterable[Key] | None) -> None:
         if not model.object_type:
             raise TypeError(f"{model.__name__} must declare an object_type")
         self.model = model
         self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
         self._properties = model.property_names() if properties is None else property_names(properties)
-        self._history = property_names(history)
-        # Records per request of a read.
-        self.page_size = _HISTORY_PAGE_SIZE if self._history else _PAGE_SIZE
 
     def get(self, id: str, key: Key | None) -> Operation[M]:
-        params = self._selection()
+        params = {"properties": ",".join(self._properties)}
         if key is not None:
             params["idProperty"] = _key_name(key)
         return Operation(Request(method="GET", path=self._record_path(id), params=params), self._decode)
 
     def list_page(self, after: str | None, limit: int) -> Operation[Page[Record]]:
-        params = {**self._selection(), "limit": str(limit)}
+        params = {"properties": ",".join(self._properties), "limit": str(limit)}
         if after is not None:
             params["after"] = after
         return Operation(Request(method="GET", path=self._path, params=params), _decode_page)
@@ -88,7 +84,7 @@ class ObjectOperations[M: CrmObject]:
             body: dict[str, Any] = {
                 "inputs": [{"id": id} for id in group],
                 "properties": list(self._properties),
-                "propertiesWithHistory": list(self._history),
+                "propertiesWithHistory": [],
             }
             if key is not None:
                 body["idProperty"] = _key_name(key)
@@ -99,7 +95,45 @@ class ObjectOperations[M: CrmObject]:
                 locate=_by_id(group),
             )
 
-        return [BatchPlan(inputs=dict.fromkeys(ids), size=self.page_size, build=build)]
+        return [BatchPlan(inputs=dict.fromkeys(ids), size=_BATCH_SIZE, build=build)]
+
+    def history(self, target: M | str, prop: Key) -> Operation[History[Any]]:
+        params = {"properties": _key_name(prop), "propertiesWithHistory": _key_name(prop)}
+        request = Request(method="GET", path=self._record_path(_id(target)), params=params)
+        return Operation(request, lambda content: self._versions(_decode_record(content), prop))
+
+    def history_many(
+        self, targets: Iterable[M | str], prop: Key
+    ) -> Iterable[BatchPlan[Record, tuple[str, History[Any]], str]]:
+        names = [_key_name(prop)]
+
+        def build(group: tuple[str, ...]) -> Chunk[Record, tuple[str, History[Any]], str]:
+            body = {"inputs": [{"id": id} for id in group], "properties": names, "propertiesWithHistory": names}
+            return Chunk(
+                inputs=group,
+                operation=self._batch("read", body, idempotent=True),
+                succeeded=lambda batch: [(record.id, self._versions(record, prop)) for record in batch.results],
+                locate=_by_id(group),
+            )
+
+        return [BatchPlan(inputs=dict.fromkeys(map(_id, targets)), size=_HISTORY_BATCH_SIZE, build=build)]
+
+    def _versions(self, record: Record, prop: Key) -> History[Any]:
+        def read(raw: str | None) -> Any:
+            return (raw or None) if isinstance(prop, str) else prop._decode(raw, self.model)
+
+        return tuple(
+            PropertyVersion(
+                raw=version.value,
+                changed_at=version.timestamp,
+                source=version.source_type,
+                source_id=version.source_id,
+                source_label=version.source_label,
+                user_id=None if version.updated_by_user_id is None else int(version.updated_by_user_id),
+                _read=read,
+            )
+            for version in record.properties_with_history.get(_key_name(prop), ())
+        )
 
     def create_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
         items = list(objects)
@@ -158,12 +192,6 @@ class ObjectOperations[M: CrmObject]:
         request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
         return Operation(request, _decode_empty_batch)
 
-    def _selection(self) -> dict[str, str]:
-        selection = {"properties": ",".join(self._properties)}
-        if self._history:
-            selection["propertiesWithHistory"] = ",".join(self._history)
-        return selection
-
     def _record_path(self, id: str) -> str:
         return f"{self._path}/{segment(id)}"
 
@@ -203,15 +231,10 @@ class Objects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.Client.objects`."""
 
     def __init__(
-        self,
-        transport: SyncTransport,
-        model: type[M],
-        api_version: str,
-        properties: Iterable[Key] | None,
-        history: Iterable[Key],
+        self, transport: SyncTransport, model: type[M], api_version: str, properties: Iterable[Key] | None
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties, history)
+        self._ops = ObjectOperations(model, api_version, properties)
 
     def get(self, id: str, *, key: Key | None = None) -> M:
         """Fetch a record by ID, or by the value of a unique property given as ``key``."""
@@ -222,7 +245,7 @@ class Objects[M: CrmObject]:
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, self._ops.page_size))))
+            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
             yield from map(self._ops.model._from_record, page.results)
             remaining -= len(page.results)
             after = page.after
@@ -269,6 +292,27 @@ class Objects[M: CrmObject]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
         return run_batches(self._transport, self._ops.get_many(ids, key))
 
+    @overload
+    def history[T](self, target: M | str, prop: Prop[T]) -> History[T]: ...
+    @overload
+    def history(self, target: M | str, prop: str) -> History[str]: ...
+    def history(self, target: M | str, prop: Key) -> History[Any]:
+        """Fetch every value that a property of a record had, latest first."""
+        return self._transport.execute(self._ops.history(target, prop))
+
+    @overload
+    def history_many[T](
+        self, targets: Iterable[M | str], prop: Prop[T]
+    ) -> BatchResult[tuple[str, History[T]], str]: ...
+    @overload
+    def history_many(self, targets: Iterable[M | str], prop: str) -> BatchResult[tuple[str, History[str]], str]: ...
+    def history_many(self, targets: Iterable[M | str], prop: Key) -> BatchResult[tuple[str, History[Any]], str]:
+        """Fetch every value that a property of each record had, in batches.
+
+        ``succeeded`` holds pairs of a record ID and its history, latest value first.
+        """
+        return run_batches(self._transport, self._ops.history_many(targets, prop))
+
     def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in batches."""
         return run_batches(self._transport, self._ops.create_many(objects))
@@ -298,11 +342,10 @@ class AsyncObjects[M: CrmObject]:
         model: type[M],
         api_version: str,
         properties: Iterable[Key] | None,
-        history: Iterable[Key],
         max_concurrency: int,
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties, history)
+        self._ops = ObjectOperations(model, api_version, properties)
         self._max_concurrency = max_concurrency
 
     async def get(self, id: str, *, key: Key | None = None) -> M:
@@ -314,7 +357,7 @@ class AsyncObjects[M: CrmObject]:
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, self._ops.page_size))))
+            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
             for record in page.results:
                 yield self._ops.model._from_record(record)
             remaining -= len(page.results)
@@ -364,6 +407,29 @@ class AsyncObjects[M: CrmObject]:
     async def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
         return await arun_batches(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
+
+    @overload
+    async def history[T](self, target: M | str, prop: Prop[T]) -> History[T]: ...
+    @overload
+    async def history(self, target: M | str, prop: str) -> History[str]: ...
+    async def history(self, target: M | str, prop: Key) -> History[Any]:
+        """Fetch every value that a property of a record had, latest first."""
+        return await self._transport.execute(self._ops.history(target, prop))
+
+    @overload
+    async def history_many[T](
+        self, targets: Iterable[M | str], prop: Prop[T]
+    ) -> BatchResult[tuple[str, History[T]], str]: ...
+    @overload
+    async def history_many(
+        self, targets: Iterable[M | str], prop: str
+    ) -> BatchResult[tuple[str, History[str]], str]: ...
+    async def history_many(self, targets: Iterable[M | str], prop: Key) -> BatchResult[tuple[str, History[Any]], str]:
+        """Fetch every value that a property of each record had, in concurrent batches.
+
+        ``succeeded`` holds pairs of a record ID and its history, latest value first.
+        """
+        return await arun_batches(self._transport, self._ops.history_many(targets, prop), self._max_concurrency)
 
     async def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in concurrent batches."""

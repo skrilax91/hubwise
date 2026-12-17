@@ -1,7 +1,7 @@
 """Typed CRM records with change tracking."""
 
 import annotationlib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
@@ -12,7 +12,7 @@ from hubwise.models.codecs import Codec, codec_for
 from hubwise.models.filters import Condition, Filter, Sort
 
 if TYPE_CHECKING:
-    from hubwise._core.wire import Record, Version
+    from hubwise._core.wire import Record
 
 __all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop", "PropertyVersion"]
 
@@ -200,7 +200,6 @@ class CrmObject:
     archived: bool
     _values: dict[str, str | None]
     _changes: dict[str, str | None]
-    _history: Mapping[str, Sequence[Version]]
 
     def __init_subclass__(cls, *, object_type: str | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -236,7 +235,6 @@ class CrmObject:
         self.archived = False
         self._values = {}
         self._changes = {}
-        self._history = {}
 
     @classmethod
     def property_names(cls) -> tuple[str, ...]:
@@ -259,34 +257,6 @@ class CrmObject:
     def changes(self) -> Mapping[str, str | None]:
         """Raw values that have not been sent to HubSpot yet."""
         return MappingProxyType(dict(self._changes))
-
-    @overload
-    def history[T](self, prop: Prop[T]) -> tuple[PropertyVersion[T], ...]: ...
-    @overload
-    def history(self, prop: str) -> tuple[PropertyVersion[str], ...]: ...
-    def history(self, prop: Prop[Any] | str) -> tuple[PropertyVersion[Any], ...]:
-        """Every value a property had, latest first.
-
-        It must have been requested with ``hs.objects(..., history=[...])``, and is dropped by an update.
-        """
-        name = prop if isinstance(prop, str) else prop.name
-        if name not in self._history:
-            raise ValueError(f"the history of {name!r} was not read: request it with hs.objects(..., history=[...])")
-        read: Callable[[str | None], Any] = (
-            (lambda raw: raw or None) if isinstance(prop, str) else (lambda raw: prop._decode(raw, type(self)))
-        )
-        return tuple(
-            PropertyVersion(
-                raw=version.value,
-                changed_at=version.timestamp,
-                source=version.source_type,
-                source_id=version.source_id,
-                source_label=version.source_label,
-                user_id=None if version.updated_by_user_id is None else int(version.updated_by_user_id),
-                _read=read,
-            )
-            for version in self._history[name]
-        )
 
     def __getitem__(self, name: str) -> str | None:
         """Read a raw value by HubSpot property name, declared on the model or not."""
@@ -327,7 +297,6 @@ class CrmObject:
         self.created_at = record.created_at
         self.updated_at = record.updated_at
         self.archived = record.archived
-        self._history = record.properties_with_history
         self._values.update(sent)
         self._values.update(record.properties)
         for name, value in sent.items():
@@ -336,18 +305,7 @@ class CrmObject:
 
 
 RESERVED = frozenset(
-    {
-        "archived",
-        "changes",
-        "created_at",
-        "history",
-        "id",
-        "object_type",
-        "properties",
-        "property_names",
-        "ref",
-        "updated_at",
-    }
+    {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
 )
 
 

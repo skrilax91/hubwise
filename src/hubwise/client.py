@@ -66,18 +66,13 @@ class Client:
         self.exports = Exports(self._transport, api_version)
 
     def objects[M: CrmObject](
-        self,
-        model: type[M],
-        *,
-        properties: Iterable[Prop[Any] | str] | None = None,
-        history: Iterable[Prop[Any] | str] = (),
+        self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None
     ) -> Objects[M]:
         """Access the records described by ``model``.
 
         Reads request the properties of the model, unless you choose others with ``properties``.
-        ``history`` lists those to read with all their past values, except by ``search``.
         """
-        return Objects(self._transport, model, self.api_version, properties, history)
+        return Objects(self._transport, model, self.api_version, properties)
 
     def request(
         self,
@@ -153,18 +148,13 @@ class AsyncClient:
         self.exports = AsyncExports(self._transport, api_version)
 
     def objects[M: CrmObject](
-        self,
-        model: type[M],
-        *,
-        properties: Iterable[Prop[Any] | str] | None = None,
-        history: Iterable[Prop[Any] | str] = (),
+        self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None
     ) -> AsyncObjects[M]:
         """Access the records described by ``model``.
 
         Reads request the properties of the model, unless you choose others with ``properties``.
-        ``history`` lists those to read with all their past values, except by ``search``.
         """
-        return AsyncObjects(self._transport, model, self.api_version, properties, history, self._max_concurrency)
+        return AsyncObjects(self._transport, model, self.api_version, properties, self._max_concurrency)
 
     async def request(
         self,
