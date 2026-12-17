@@ -59,7 +59,17 @@ def test_lone_error_without_ids_is_about_the_missing_pairs(client: Client, hubsp
     assert result.succeeded == [(JANE, ACME)]
     assert result.failed[0].inputs == ((JANE, unknown),)
     ambiguous = client.associations.create_many([(JANE, ACME), (JANE, unknown)], types=[MANAGER])
-    assert [failure.inputs for failure in ambiguous.failed] == [(), ()]
+    assert [failure.inputs for failure in ambiguous.failed] == [(), (), ((JANE, ACME), (JANE, unknown))]
+    assert ambiguous.unanswered == [(JANE, ACME), (JANE, unknown)]
+
+
+def test_link_confirmed_under_another_id_is_reported(client: Client, hubspot: FakeHubSpot) -> None:
+    merged = ObjectRef("contacts", "2")
+    results: list[dict[str, object]] = [{"fromObjectId": id, "toObjectId": 9, "labels": []} for id in (1, 3)]
+    hubspot.script(reply(201, {"results": results}))
+    result = client.associations.create_many([(JANE, ACME), (JANE, ACME), (merged, ACME)], types=[MANAGER])
+    assert result.succeeded == [(JANE, ACME)]
+    assert result.unanswered == [(merged, ACME)]
 
 
 async def test_async(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:

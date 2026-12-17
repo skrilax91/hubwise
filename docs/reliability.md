@@ -129,7 +129,20 @@ HubwiseError
 └── SearchLimitError             more than 10,000 results
 ```
 
-An `APIStatusError` has a `status_code`, `category`, `errors` and the `correlation_id` that HubSpot support asks for.
+An `APIStatusError` has a `status_code`, `category`, `errors` and the `correlation_id` that HubSpot support asks for. Its `body` is the whole answer of HubSpot, for the details that have no attribute:
+
+```python
+from hubwise import BadRequestError, Client, Contact
+
+with Client("token") as hs:
+    try:
+        hs.objects(Contact).update(Contact(id="123", email="not an email"))
+    except BadRequestError as error:
+        for detail in error.body.get("errors", []):
+            print(detail["message"], detail.get("context"))
+```
+
+`body` is the decoded JSON, or the text when the answer is not JSON, as a proxy may send. When a whole request of a batch fails, find it in `failure.exception.body`.
 
 ## Proxies, certificates, HTTP/2
 

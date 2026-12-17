@@ -64,7 +64,10 @@ class ResponseDecodeError(APIError):
 
 
 class APIStatusError(APIError):
-    """HubSpot answered with an error status code."""
+    """HubSpot answered with an error status code.
+
+    ``body`` is the whole answer: the decoded JSON, or the text if it is not JSON.
+    """
 
     def __init__(
         self,
@@ -74,6 +77,7 @@ class APIStatusError(APIError):
         category: str | None = None,
         correlation_id: str | None = None,
         errors: Sequence[Mapping[str, Any]] = (),
+        body: Any = None,
         policy_name: str | None = None,
         retry_after: float | None = None,
     ) -> None:
@@ -83,6 +87,7 @@ class APIStatusError(APIError):
         self.category = category
         self.correlation_id = correlation_id
         self.errors = tuple(errors)
+        self.body = body
         self.policy_name = policy_name
         self.retry_after = retry_after
 

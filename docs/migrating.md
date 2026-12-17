@@ -35,6 +35,7 @@ With `contacts = hs.objects(Contact)`:
 ## What changes
 
 - Properties are typed. `deal.amount` is a `Decimal`, not a string.
-- Only the properties declared on the model are fetched.
+- Only the properties declared on the model are fetched, unless you [choose others](models.md#choose-the-properties-at-runtime).
+- Errors have a `status_code` instead of `status`, and their `body` is already decoded.
 - To update a record you have not loaded, build it with its ID: `contacts.update(Contact(id="123", firstname="Jane"))`.
 - Batch methods split their inputs, and return errors instead of raising them. See [Batches](batches.md).

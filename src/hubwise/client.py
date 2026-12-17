@@ -1,6 +1,6 @@
 """Entry points of the library."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -21,7 +21,7 @@ from hubwise.crm.pipelines import AsyncPipelines, Pipelines
 from hubwise.crm.properties import AsyncProperties, Properties
 from hubwise.crm.schemas import AsyncSchemas, Schemas
 from hubwise.files import AsyncFiles, Files
-from hubwise.models.base import CrmObject
+from hubwise.models.base import CrmObject, Prop
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
 from hubwise.retry import RetryPolicy
 
@@ -65,9 +65,14 @@ class Client:
         self.imports = Imports(self._transport, api_version)
         self.exports = Exports(self._transport, api_version)
 
-    def objects[M: CrmObject](self, model: type[M]) -> Objects[M]:
-        """Access the records described by ``model``."""
-        return Objects(self._transport, model, self.api_version)
+    def objects[M: CrmObject](
+        self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None
+    ) -> Objects[M]:
+        """Access the records described by ``model``.
+
+        Reads request the properties of the model, unless you choose others with ``properties``.
+        """
+        return Objects(self._transport, model, self.api_version, properties)
 
     def request(
         self,
@@ -142,9 +147,14 @@ class AsyncClient:
         self.imports = AsyncImports(self._transport, api_version)
         self.exports = AsyncExports(self._transport, api_version)
 
-    def objects[M: CrmObject](self, model: type[M]) -> AsyncObjects[M]:
-        """Access the records described by ``model``."""
-        return AsyncObjects(self._transport, model, self.api_version, self._max_concurrency)
+    def objects[M: CrmObject](
+        self, model: type[M], *, properties: Iterable[Prop[Any] | str] | None = None
+    ) -> AsyncObjects[M]:
+        """Access the records described by ``model``.
+
+        Reads request the properties of the model, unless you choose others with ``properties``.
+        """
+        return AsyncObjects(self._transport, model, self.api_version, properties, self._max_concurrency)
 
     async def request(
         self,
