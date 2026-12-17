@@ -193,6 +193,8 @@ class CrmObject:
 
     object_type: ClassVar[str] = ""
     _props: ClassVar[Mapping[str, Prop[Any]]] = MappingProxyType({})
+    # Attributes that instances may have, besides those of the class.
+    _fields: ClassVar[frozenset[str]] = frozenset()
 
     id: str | None
     created_at: datetime | None
@@ -207,7 +209,8 @@ class CrmObject:
         if object_type is not None:
             cls.object_type = object_type
         own: dict[str, Prop[Any]] = {}
-        for attribute, annotation in annotationlib.get_annotations(cls, eval_str=True).items():
+        annotations = annotationlib.get_annotations(cls, eval_str=True)
+        for attribute, annotation in annotations.items():
             origin: object = get_origin(annotation)
             if origin is not Prop:
                 continue
@@ -221,6 +224,7 @@ class CrmObject:
             setattr(cls, attribute, prop)
             own[attribute] = prop
         cls._props = MappingProxyType({**cls._props, **own})
+        cls._fields = cls._fields.union(annotations)
 
     def __init__(self, *, id: str | None = None, **properties: Any) -> None:
         self._reset(id)
@@ -228,6 +232,20 @@ class CrmObject:
             if attribute not in self._props:
                 raise TypeError(f"{type(self).__name__} has no property {attribute!r}")
             setattr(self, attribute, value)
+
+    # Type checkers would accept any attribute if they saw this method.
+    if not TYPE_CHECKING:
+
+        def __setattr__(self, name: str, value: object) -> None:
+            # Otherwise, a misspelled property would be silently left out of the changes.
+            if name not in self._fields and not name.startswith("_") and not hasattr(type(self), name):
+                raise AttributeError(
+                    f"{type(self).__name__} has no property {name!r}: declare it on the model, "
+                    f"or use [{name!r}] if it is the name of a HubSpot property",
+                    name=name,
+                    obj=self,
+                )
+            object.__setattr__(self, name, value)
 
     def _reset(self, id: str | None) -> None:
         self.id = id
@@ -306,6 +324,8 @@ class CrmObject:
             if name in self._changes and self._changes[name] == value:
                 del self._changes[name]
 
+
+CrmObject._fields = frozenset(annotationlib.get_annotations(CrmObject, format=annotationlib.Format.STRING))
 
 RESERVED = frozenset(
     {

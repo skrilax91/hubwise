@@ -73,7 +73,7 @@ with Client("token") as hs:
     contacts.update(contact)
 ```
 
-A property that was not requested always counts as changed. Avoid `setattr`, which ignores a misspelled name.
+A property that was not requested always counts as changed. Brackets accept any name, so HubSpot is the one that refuses a misspelled property.
 
 Reading first costs a request for 100 records. Skip it if most records change, or if you already know what did: build the objects with their ID and give them to `update_many`. To match on a unique property instead, and create the missing records, use [`upsert_many`](batches.md). Both send every value you set.
 

@@ -1,3 +1,5 @@
+import copy
+import pickle
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import StrEnum
@@ -122,6 +124,39 @@ def test_invalid_declarations() -> None:
 
     with pytest.raises(TypeError, match="annotation"):
         _ = Prop[int]("orphan") > 1
+
+
+def test_unknown_attributes_are_refused() -> None:
+    class Used(Car):
+        source: str
+        _cache: int
+
+        @property
+        def label(self) -> str:
+            return self.source.upper()
+
+        @label.setter
+        def label(self, value: str) -> None:
+            self.source = value.lower()
+
+    car = Used(plate="AB")
+    with pytest.raises(AttributeError, match="Used has no property 'plaet'"):
+        car.plaet = "CD"  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError, match="no property 'plaet'"):
+        setattr(car, "plaet", "CD")  # noqa: B010
+    car.label = "CSV"
+    car._cache = 1
+    car.plate = "CD"
+    assert (car.source, car._cache) == ("csv", 1)
+    assert car.changes == {"plate": "CD"}
+    with pytest.raises(AttributeError, match="has no property 'source'"):
+        Car().source = "csv"  # type: ignore[attr-defined]
+
+
+def test_objects_can_be_copied_and_pickled() -> None:
+    car = Car(id="1", plate="AB")
+    for twin in (copy.copy(car), copy.deepcopy(car), pickle.loads(pickle.dumps(car))):
+        assert (twin.id, twin.plate) == ("1", "AB")
 
 
 def test_ref_requires_an_id() -> None:
