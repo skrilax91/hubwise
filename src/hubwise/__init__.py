@@ -1,4 +1,7 @@
-"""A typed, fast, object-oriented Python SDK for HubSpot. Not affiliated with HubSpot, Inc."""
+"""A typed, fast, object-oriented Python SDK for HubSpot. Not affiliated with HubSpot, Inc.
+
+Documentation: https://skrilax91.github.io/hubwise/docs
+"""
 
 from importlib.metadata import version
 

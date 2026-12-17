@@ -2,7 +2,8 @@
 
 The limiter of hubwise never sleeps: it books a slot and returns how long the caller must wait for it.
 The same implementation therefore serves both clients. Sharing a quota between processes is left to
-other libraries, behind ``reserve`` or ``areserve``: see ``docs/reliability.md``.
+other libraries, behind ``reserve`` or ``areserve``: see
+https://skrilax91.github.io/hubwise/docs/reliability#several-processes.
 """
 
 import threading
