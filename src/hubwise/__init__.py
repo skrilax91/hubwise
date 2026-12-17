@@ -19,10 +19,12 @@ from hubwise.crm import (
     LinkTo,
 )
 from hubwise.email import (
+    LegalBasis,
     OptOut,
     OptOutStatus,
     Subscriber,
     SubscriptionChange,
+    SubscriptionState,
     SubscriptionStatus,
     SubscriptionTranslation,
     SubscriptionType,
@@ -120,6 +122,7 @@ __all__ = [
     "ImportFile",
     "InMemoryRateLimiter",
     "InvalidSignatureError",
+    "LegalBasis",
     "LinkTo",
     "NotFoundError",
     "OAuthApp",
@@ -153,6 +156,7 @@ __all__ = [
     "Sort",
     "Subscriber",
     "SubscriptionChange",
+    "SubscriptionState",
     "SubscriptionStatus",
     "SubscriptionTranslation",
     "SubscriptionType",

@@ -16,16 +16,18 @@ from hubwise.errors import NotFoundError, ResponseDecodeError
 __all__ = [
     "AsyncEmailSubscriptions",
     "EmailSubscriptions",
+    "LegalBasis",
     "OptOut",
     "OptOutStatus",
     "Subscriber",
     "SubscriptionChange",
+    "SubscriptionState",
     "SubscriptionStatus",
     "SubscriptionTranslation",
     "SubscriptionType",
 ]
 
-type State = Literal["SUBSCRIBED", "UNSUBSCRIBED", "NOT_SPECIFIED"]
+type SubscriptionState = Literal["SUBSCRIBED", "UNSUBSCRIBED", "NOT_SPECIFIED"]
 type LegalBasis = Literal[
     "CONSENT_WITH_NOTICE",
     "LEGITIMATE_INTEREST_CLIENT",
@@ -100,7 +102,7 @@ class SubscriptionChange:
 
     email: str
     subscription: SubscriptionType | str
-    status: State
+    status: SubscriptionState
     legal_basis: LegalBasis | None = None
     explanation: str | None = None
 

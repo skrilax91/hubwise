@@ -20,6 +20,8 @@ with Client("token") as hs:
     )
 ```
 
+The status and the legal basis are checked by type checkers. To annotate your own code, import `SubscriptionState` and `LegalBasis` from `hubwise`.
+
 `update_many` records any number of changes, 100 per request, and works like the other [batch methods](batches.md). If you pass two different changes for the same email and type, hubwise cannot know which one is right: neither is sent, and both are in `result.failed`.
 
 ```python
