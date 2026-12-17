@@ -8,12 +8,19 @@ from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Page
 from hubwise.errors import ConflictError
 from hubwise.models.base import ObjectType, type_name
-from hubwise.models.schema import ObjectSchema, PropertyDefinition, SchemaChanges, schema_changes_to_wire
+from hubwise.models.schema import (
+    ObjectSchema,
+    PropertyDefinition,
+    SchemaAssociation,
+    SchemaChanges,
+    schema_changes_to_wire,
+)
 
 __all__ = ["AsyncSchemas", "Schemas"]
 
 _decode_schema = decoder(ObjectSchema)
 _decode_schemas = decoder(Page[ObjectSchema])
+_decode_association = decoder(SchemaAssociation)
 
 
 class SchemaOperations:
@@ -70,6 +77,20 @@ class SchemaOperations:
     def purge(self, object_type: ObjectType) -> Operation[None]:
         request = Request(method="DELETE", path=self._schema(object_type), params={"archived": "true"})
         return Operation(request, discard)
+
+    # HubSpot's reference does not list these two routes, but they are the only way to change the relations.
+    def add_association(
+        self, object_type: ObjectType, to: ObjectType, name: str | None
+    ) -> Operation[SchemaAssociation]:
+        body = {"fromObjectTypeId": type_name(object_type), "toObjectTypeId": type_name(to)}
+        if name is not None:
+            body["name"] = name
+        request = Request(method="POST", path=f"{self._schema(object_type)}/associations", json=body)
+        return Operation(request, _decode_association)
+
+    def remove_association(self, object_type: ObjectType, id: str) -> Operation[None]:
+        path = f"{self._schema(object_type)}/associations/{segment(id)}"
+        return Operation(Request(method="DELETE", path=path), discard)
 
     def _schema(self, object_type: ObjectType) -> str:
         return f"{self._path}/{segment(type_name(object_type))}"
@@ -140,6 +161,17 @@ class Schemas:
         """Change the given fields of a schema. The result has no properties and no associations."""
         return self._transport.execute(self._ops.update(object_type, changes))
 
+    def add_association(self, object_type: ObjectType, to: ObjectType, *, name: str | None = None) -> SchemaAssociation:
+        """Let the records of a custom object be linked to those of another type.
+
+        To link two records, use ``associations.create``.
+        """
+        return self._transport.execute(self._ops.add_association(object_type, to, name))
+
+    def remove_association(self, object_type: ObjectType, id: str) -> None:
+        """Undo :meth:`add_association`, with the ID it returned. HubSpot refuses if records are still linked."""
+        self._transport.execute(self._ops.remove_association(object_type, id))
+
     def archive(self, object_type: ObjectType) -> None:
         """Delete a custom object. HubSpot refuses if it still has records."""
         self._transport.execute(self._ops.archive(object_type))
@@ -204,6 +236,19 @@ class AsyncSchemas:
     async def update(self, object_type: ObjectType, **changes: Unpack[SchemaChanges]) -> ObjectSchema:
         """Change the given fields of a schema. The result has no properties and no associations."""
         return await self._transport.execute(self._ops.update(object_type, changes))
+
+    async def add_association(
+        self, object_type: ObjectType, to: ObjectType, *, name: str | None = None
+    ) -> SchemaAssociation:
+        """Let the records of a custom object be linked to those of another type.
+
+        To link two records, use ``associations.create``.
+        """
+        return await self._transport.execute(self._ops.add_association(object_type, to, name))
+
+    async def remove_association(self, object_type: ObjectType, id: str) -> None:
+        """Undo :meth:`add_association`, with the ID it returned. HubSpot refuses if records are still linked."""
+        await self._transport.execute(self._ops.remove_association(object_type, id))
 
     async def archive(self, object_type: ObjectType) -> None:
         """Delete a custom object. HubSpot refuses if it still has records."""

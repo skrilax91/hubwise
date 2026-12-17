@@ -110,6 +110,18 @@ def test_update(client: Client, hubspot: FakeHubSpot) -> None:
         client.schemas.update(Car)
 
 
+def test_relations(client: Client, hubspot: FakeHubSpot) -> None:
+    relation = {"id": "7", "fromObjectTypeId": "2-123", "toObjectTypeId": "0-1", "name": "car_to_contact"}
+    hubspot.script(reply(201, relation), reply(201, relation), reply(204))
+    added = client.schemas.add_association(Car, Contact)
+    assert hubspot.path() == f"{SCHEMAS}/2-123/associations"
+    assert hubspot.body() == {"fromObjectTypeId": "2-123", "toObjectTypeId": "contacts"}
+    client.schemas.add_association(Car, "2-9", name="car_to_garage")
+    assert hubspot.body() == {"fromObjectTypeId": "2-123", "toObjectTypeId": "2-9", "name": "car_to_garage"}
+    client.schemas.remove_association(Car, added.id)
+    assert (hubspot.requests[-1].method, hubspot.path()) == ("DELETE", f"{SCHEMAS}/2-123/associations/7")
+
+
 def test_delete(client: Client, hubspot: FakeHubSpot) -> None:
     hubspot.script(reply(204), reply(204))
     client.schemas.archive(Car)
@@ -124,7 +136,7 @@ def test_delete(client: Client, hubspot: FakeHubSpot) -> None:
 async def test_async(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
     hubspot.script(
         reply(json={"results": [CAR]}), reply(json=CAR), reply(json=NO_SCHEMA), reply(201, CAR), reply(json=CAR),
-        reply(204), reply(204), reply(json={"results": [CAR]}),
+        reply(201, CAR["associations"][0]), reply(204), reply(204), reply(204), reply(json={"results": [CAR]}),
     )  # fmt: skip
     schemas = aclient.schemas
     [car] = await schemas.list()
@@ -137,6 +149,8 @@ async def test_async(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
 
     await create()
     await schemas.update(Car, singular="Auto")
+    relation = await schemas.add_association(Car, Contact)
+    await schemas.remove_association(Car, relation.id)
     await schemas.archive(Car)
     await schemas.purge(Car)
     with pytest.raises(ConflictError):

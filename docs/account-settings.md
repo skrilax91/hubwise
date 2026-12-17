@@ -85,11 +85,30 @@ with Client("token") as hs:
 ```
 
 - The `name` cannot be changed later. Names and labels must be unique in the account.
-- `associated_objects` are the objects whose records can be linked to yours. Activities, such as notes and tasks, are always included.
+- `associated_objects` are the types whose records can be linked to yours: see [relations](#relations-with-other-objects).
 - `update` replaces the lists it receives. To add or change a property, use `hs.properties` with the ID of the object.
 - HubSpot applies changes with a delay: `list` is up to date after a few seconds, but `get` may return the previous version for several minutes. The answers of `create` and `update` are always right.
 
 If the name is taken, `create` raises `ConflictError`. HubSpot itself does not refuse: it overwrites the settings of the existing object. hubwise therefore checks the existing names first, which takes one more request. It cannot notice an object created a few seconds ago, so do not create the same object from two programs at once.
+
+### Relations with other objects
+
+Records can only be linked if their types are related. `associated_objects` relates your object to others when you create it. To do it later:
+
+```python
+from hubwise import Client, Deal
+
+with Client("token") as hs:
+    relation = hs.schemas.add_association("2-1234567", Deal)
+    hs.schemas.remove_association("2-1234567", relation.id)  # refused if records are still linked
+```
+
+- This does not link any record: use [`hs.associations`](associations.md) for that.
+- Activities, such as notes, tasks and calls, are always related to your object.
+- The other type can be a custom object too. HubSpot then refuses to delete it until you remove the relation.
+
+> [!NOTE]
+> HubSpot accepts these two calls but does not list them in its reference, so it may change them without notice.
 
 ### Delete a custom object
 
