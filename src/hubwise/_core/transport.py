@@ -2,9 +2,11 @@
 
 import asyncio
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from http import HTTPStatus
 from importlib.metadata import version
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import urlencode
 
 import httpx
@@ -53,7 +55,7 @@ class _Transport:
     def _arguments(self, request: Request) -> dict[str, Any]:
         arguments: dict[str, Any] = {
             "method": request.method,
-            "url": self._base_url + request.path,
+            "url": request.path if request.signed_url else self._base_url + request.path,
             "params": request.params,
             "headers": self._headers,
             "timeout": self._timeout,
@@ -61,10 +63,34 @@ class _Transport:
         if request.json is not None:
             arguments["content"] = msgspec.json.encode(request.json)
             arguments["headers"] = {**self._headers, "Content-Type": "application/json"}
+        elif request.files:
+            arguments["data"] = request.form
         elif request.form is not None:
             arguments["content"] = urlencode(request.form).encode()
             arguments["headers"] = {**self._headers, "Content-Type": "application/x-www-form-urlencoded"}
         return arguments
+
+    @contextmanager
+    def _prepare(self, request: Request, arguments: dict[str, Any], token: str | None) -> Iterator[dict[str, Any]]:
+        """Give the arguments of one attempt. Files are opened each time, to be sent from the start."""
+        arguments = self._authorize(arguments, token)
+        opened: list[BinaryIO] = []
+        try:
+            if request.files:
+                files: list[tuple[str, tuple[str, bytes | BinaryIO]]] = []
+                for upload in request.files:
+                    content: bytes | BinaryIO
+                    if isinstance(upload.content, bytes):
+                        content = upload.content
+                    else:
+                        content = upload.content.open("rb")
+                        opened.append(content)
+                    files.append((upload.field, (upload.name, content)))
+                arguments = {**arguments, "files": files}
+            yield arguments
+        finally:
+            for file in opened:
+                file.close()
 
     def _authorize(self, arguments: dict[str, Any], token: str | None) -> dict[str, Any]:
         if token is None:
@@ -76,7 +102,7 @@ class _Transport:
     def _on_status(self, attempt: int, request: Request, response: httpx.Response) -> float:
         """Return the delay before the next attempt, or raise."""
         error = _status_error(response)
-        delay = self._retry.after_status(attempt, error, idempotent=request.can_repeat)
+        delay = self._retry.after_status(attempt, error, idempotent=request.can_repeat, busy=request.retry_conflict)
         if delay is None:
             raise error
         return delay
@@ -87,7 +113,9 @@ class _Transport:
         delay = self._retry.after_connection_error(attempt, idempotent=request.can_repeat, sent=sent)
         if delay is None:
             reason = str(exc) or type(exc).__name__
-            raise APIConnectionError(f"{request.method} {request.path} failed: {reason}") from exc
+            # A signed URL gives access to the file: keep it out of the logs.
+            path = "signed URL" if request.signed_url else request.path
+            raise APIConnectionError(f"{request.method} {path} failed: {reason}") from exc
         return delay
 
 
@@ -114,11 +142,12 @@ class SyncTransport(_Transport):
         attempt = 0
         renewed = False
         while True:
-            if self._limiter and (wait := self._limiter.reserve(request.bucket)):
+            if self._limiter and not request.signed_url and (wait := self._limiter.reserve(request.bucket)):
                 time.sleep(wait)
-            token = self._auth() if self._auth else None
+            token = self._auth() if self._auth and not request.signed_url else None
             try:
-                response = self._http.request(**self._authorize(arguments, token))
+                with self._prepare(request, arguments, token) as prepared:
+                    response = self._http.request(**prepared)
             except httpx.RequestError as exc:
                 delay = self._on_failure(attempt, request, exc)
             else:
@@ -163,11 +192,12 @@ class AsyncTransport(_Transport):
         attempt = 0
         renewed = False
         while True:
-            if self._limiter and (wait := await self._limiter.areserve(request.bucket)):
+            if self._limiter and not request.signed_url and (wait := await self._limiter.areserve(request.bucket)):
                 await asyncio.sleep(wait)
-            token = await self._auth() if self._auth else None
+            token = await self._auth() if self._auth and not request.signed_url else None
             try:
-                response = await self._http.request(**self._authorize(arguments, token))
+                with self._prepare(request, arguments, token) as prepared:
+                    response = await self._http.request(**prepared)
             except httpx.RequestError as exc:
                 delay = self._on_failure(attempt, request, exc)
             else:

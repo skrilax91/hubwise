@@ -9,6 +9,8 @@
 5. [Associations](associations.md): link records together
 6. [Properties, custom objects, pipelines and owners](account-settings.md): read and change the settings of an account
 7. [Lists](lists.md): read lists, add and remove their members
+8. [Imports and exports](imports-exports.md): move large volumes of records with files
+9. [Files](files.md): store files in HubSpot
 
 **Go further**
 

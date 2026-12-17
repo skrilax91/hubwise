@@ -44,6 +44,8 @@ with Client("token") as hs:
 
 With `AsyncClient`, collect the IDs first: `[id async for id in hs.lists.members(vip.id)]`.
 
+To get all the members in a file, see [exports](imports-exports.md#export-records).
+
 ## Add and remove members
 
 ```python

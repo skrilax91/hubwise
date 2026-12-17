@@ -27,16 +27,21 @@ class RetryPolicy:
     base_delay: float = 0.5
     max_delay: float = 30.0
 
-    def after_status(self, attempt: int, error: APIStatusError, *, idempotent: bool) -> float | None:
-        """Return the delay before the next attempt, or ``None`` to give up."""
+    def after_status(
+        self, attempt: int, error: APIStatusError, *, idempotent: bool, busy: bool = False
+    ) -> float | None:
+        """Return the delay before the next attempt, or ``None`` to give up.
+
+        ``busy`` tells that a conflict (409) only means that HubSpot is not ready yet.
+        """
         status = error.status_code
-        retryable = status in _REJECTED or (idempotent and status in _TRANSIENT)
+        retryable = status in _REJECTED or (idempotent and status in _TRANSIENT) or (busy and status == 409)
         if not retryable or attempt >= self.max_retries or error.policy_name == "DAILY":
             return None
         if error.retry_after is not None:
             return error.retry_after if error.retry_after <= self.max_delay else None
         delay = self._backoff(attempt)
-        return max(delay, _LOCK_SECONDS) if status == 423 else delay
+        return max(delay, _LOCK_SECONDS) if status in {409, 423} else delay
 
     def after_connection_error(self, attempt: int, *, idempotent: bool, sent: bool) -> float | None:
         """Return the delay before the next attempt, or ``None`` to give up."""

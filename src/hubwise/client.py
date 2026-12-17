@@ -1,22 +1,26 @@
 """Entry points of the library."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
 
 import httpx
 
-from hubwise._core.operation import Operation, Request, decode_json
+from hubwise._core.operation import Operation, Request, decode_json, upload
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.version import BASE_URL, DEFAULT_API_VERSION, check_version
 from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
 from hubwise.crm.associations import Associations, AsyncAssociations
+from hubwise.crm.exports import AsyncExports, Exports
+from hubwise.crm.imports import AsyncImports, Imports
 from hubwise.crm.lists import AsyncLists, Lists
 from hubwise.crm.objects import AsyncObjects, Objects
 from hubwise.crm.owners import AsyncOwners, Owners
 from hubwise.crm.pipelines import AsyncPipelines, Pipelines
 from hubwise.crm.properties import AsyncProperties, Properties
 from hubwise.crm.schemas import AsyncSchemas, Schemas
+from hubwise.files import AsyncFiles, Files
 from hubwise.models.base import CrmObject
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
 from hubwise.retry import RetryPolicy
@@ -57,6 +61,9 @@ class Client:
         self.owners = Owners(self._transport, api_version)
         self.schemas = Schemas(self._transport, api_version)
         self.lists = Lists(self._transport, api_version)
+        self.files = Files(self._transport, api_version)
+        self.imports = Imports(self._transport, api_version)
+        self.exports = Exports(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> Objects[M]:
         """Access the records described by ``model``."""
@@ -69,14 +76,17 @@ class Client:
         *,
         params: Mapping[str, str] | None = None,
         json: Any = None,
+        form: Mapping[str, str] | None = None,
+        files: Sequence[tuple[str, str | Path]] = (),
         bucket: Bucket = "default",
         idempotent: bool | None = None,
     ) -> Any:
         """Call any endpoint and return its decoded JSON, with the usual retries and rate limiting.
 
         POST requests are not retried after a server error unless ``idempotent`` is ``True``.
+        ``files`` are pairs of a field name and a path, sent as multipart with the fields of ``form``.
         """
-        return self._transport.execute(_raw(method, path, params, json, bucket, idempotent))
+        return self._transport.execute(_raw(method, path, params, json, form, files, bucket, idempotent))
 
     def close(self) -> None:
         """Close the connections. A client passed as ``http_client`` is left open."""
@@ -128,6 +138,9 @@ class AsyncClient:
         self.owners = AsyncOwners(self._transport, api_version)
         self.schemas = AsyncSchemas(self._transport, api_version)
         self.lists = AsyncLists(self._transport, api_version, max_concurrency)
+        self.files = AsyncFiles(self._transport, api_version)
+        self.imports = AsyncImports(self._transport, api_version)
+        self.exports = AsyncExports(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> AsyncObjects[M]:
         """Access the records described by ``model``."""
@@ -140,14 +153,17 @@ class AsyncClient:
         *,
         params: Mapping[str, str] | None = None,
         json: Any = None,
+        form: Mapping[str, str] | None = None,
+        files: Sequence[tuple[str, str | Path]] = (),
         bucket: Bucket = "default",
         idempotent: bool | None = None,
     ) -> Any:
         """Call any endpoint and return its decoded JSON, with the usual retries and rate limiting.
 
         POST requests are not retried after a server error unless ``idempotent`` is ``True``.
+        ``files`` are pairs of a field name and a path, sent as multipart with the fields of ``form``.
         """
-        return await self._transport.execute(_raw(method, path, params, json, bucket, idempotent))
+        return await self._transport.execute(_raw(method, path, params, json, form, files, bucket, idempotent))
 
     async def close(self) -> None:
         """Close the connections. A client passed as ``http_client`` is left open."""
@@ -163,10 +179,28 @@ class AsyncClient:
 
 
 def _raw(
-    method: str, path: str, params: Mapping[str, str] | None, json: Any, bucket: Bucket, idempotent: bool | None
+    method: str,
+    path: str,
+    params: Mapping[str, str] | None,
+    json: Any,
+    form: Mapping[str, str] | None,
+    files: Sequence[tuple[str, str | Path]],
+    bucket: Bucket,
+    idempotent: bool | None,
 ) -> Operation[Any]:
     # The path is appended to the base URL: this keeps the token from being sent to another host.
     if not path.startswith("/"):
         raise ValueError("path must start with '/'")
-    request = Request(method=method.upper(), path=path, params=params, json=json, bucket=bucket, idempotent=idempotent)
+    if json is not None and (form is not None or files):
+        raise ValueError("pass either json, or form and files")
+    request = Request(
+        method=method.upper(),
+        path=path,
+        params=params,
+        json=json,
+        form=form,
+        files=[upload(field, file, None) for field, file in files],
+        bucket=bucket,
+        idempotent=idempotent,
+    )
     return Operation(request, decode_json)

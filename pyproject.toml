@@ -48,7 +48,8 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PT", "ANN", "ASYNC", "C4", "RET"]
-ignore = ["ANN401"]
+# ASYNC109: both clients take the same arguments, and the sync one needs a timeout.
+ignore = ["ANN401", "ASYNC109"]
 
 [tool.mypy]
 strict = true

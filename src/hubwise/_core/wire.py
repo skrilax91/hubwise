@@ -16,6 +16,9 @@ __all__ = [
     "ListUpdate",
     "Page",
     "Record",
+    "SignedUrl",
+    "TaskLocator",
+    "Wire",
 ]
 
 
@@ -93,3 +96,11 @@ class ListSearch[T](Wire):
 
 class ListUpdate(Wire):
     record_ids_missing: list[str] = []
+
+
+class TaskLocator(Wire):
+    id: str
+
+
+class SignedUrl(Wire):
+    url: str

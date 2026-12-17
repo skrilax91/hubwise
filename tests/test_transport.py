@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -122,3 +125,47 @@ def test_limiter_delays_requests(hubspot: FakeHubSpot, sleeps: list[float]) -> N
         hs.request("GET", "/x")
     assert sleeps == [10.0]
     assert RateLimits.professional().default == 190
+
+
+def test_files_are_sent_whole_at_every_attempt(
+    client: Client, hubspot: FakeHubSpot, sleeps: list[float], tmp_path: Path
+) -> None:
+    file = tmp_path / "cat.txt"
+    file.write_bytes(b"meow")
+    bodies: list[bytes] = []
+
+    def keep(status: int) -> Callable[[httpx.Request], httpx.Response]:
+        def answer(request: httpx.Request) -> httpx.Response:
+            bodies.append(request.read())
+            return reply(status)
+
+        return answer
+
+    hubspot.script(keep(429), keep(201))
+    client.request("POST", "/files", form={"folderPath": "/pets"}, files=[("file", file)])
+    assert hubspot.requests[0].headers["Content-Type"].startswith("multipart/form-data")
+    for body in bodies:
+        assert b"meow" in body
+        assert b'filename="cat.txt"' in body
+        assert b"/pets" in body
+    assert len(bodies) == 2
+
+
+def test_json_and_files_are_exclusive(client: Client, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="either"):
+        client.request("POST", "/files", json={}, files=[("file", tmp_path / "cat.txt")])
+
+
+async def test_async_files(sleeps: list[float], tmp_path: Path) -> None:
+    file = tmp_path / "cat.txt"
+    file.write_bytes(b"meow")
+    bodies: list[bytes] = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(await request.aread())
+        return reply(429 if len(bodies) == 1 else 201)
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    async with AsyncClient("token", http_client=http) as hs:
+        await hs.request("POST", "/files", files=[("file", file)])
+    assert [b"meow" in body for body in bodies] == [True, True]
