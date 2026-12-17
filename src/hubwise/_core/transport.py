@@ -2,8 +2,9 @@
 
 import asyncio
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
@@ -27,7 +28,7 @@ from hubwise.errors import (
     RateLimitError,
     ServerError,
 )
-from hubwise.ratelimit import AsyncRateLimiter, RateLimiter
+from hubwise.ratelimit import AsyncQuotaObserver, AsyncRateLimiter, Quota, QuotaObserver, RateLimiter
 from hubwise.retry import RetryPolicy
 
 __all__ = ["AsyncTransport", "SyncTransport"]
@@ -42,6 +43,13 @@ _ERRORS: dict[int, type[APIStatusError]] = {
 }
 # These failures happen before anything is sent, so repeating the request is always safe.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+@dataclass(slots=True)
+class _Slot:
+    """One attempt, booked in the limiter."""
+
+    quota: Quota | None = None
 
 
 class _Transport:
@@ -144,15 +152,16 @@ class SyncTransport(_Transport):
         attempt = 0
         renewed = False
         while True:
-            if self._limiter and not request.signed_url and (wait := self._limiter.reserve(request.bucket)):
-                time.sleep(wait)
-            token = self._auth() if self._auth and not request.signed_url else None
-            try:
-                with self._prepare(request, arguments, token) as prepared:
-                    response = self._http.request(**prepared)
-            except httpx.RequestError as exc:
-                delay = self._on_failure(attempt, request, exc)
-            else:
+            response: httpx.Response | None = None
+            with self._slot(request) as slot:
+                token = self._auth() if self._auth and not request.signed_url else None
+                try:
+                    with self._prepare(request, arguments, token) as prepared:
+                        response = self._http.request(**prepared)
+                    slot.quota = _quota(response)
+                except httpx.RequestError as exc:
+                    delay = self._on_failure(attempt, request, exc)
+            if response is not None:
                 if response.is_success:
                     return operation.decode(response.content)
                 # The token may have expired on the way: try once more if the provider has another one.
@@ -165,6 +174,23 @@ class SyncTransport(_Transport):
                 delay = self._on_status(attempt, request, response)
             time.sleep(delay)
             attempt += 1
+
+    @contextmanager
+    def _slot(self, request: Request) -> Iterator[_Slot]:
+        """Wait for the turn of one attempt, and tell the limiter when it ends."""
+        slot = _Slot()
+        limiter = None if request.signed_url else self._limiter
+        if limiter is None:
+            yield slot
+            return
+        wait = limiter.reserve(request.bucket)
+        try:
+            if wait:
+                time.sleep(wait)
+            yield slot
+        finally:
+            if isinstance(limiter, QuotaObserver):
+                limiter.completed(request.bucket, slot.quota)
 
     def close(self) -> None:
         if self._owns_http:
@@ -194,15 +220,16 @@ class AsyncTransport(_Transport):
         attempt = 0
         renewed = False
         while True:
-            if self._limiter and not request.signed_url and (wait := await self._limiter.areserve(request.bucket)):
-                await asyncio.sleep(wait)
-            token = await self._auth() if self._auth and not request.signed_url else None
-            try:
-                with self._prepare(request, arguments, token) as prepared:
-                    response = await self._http.request(**prepared)
-            except httpx.RequestError as exc:
-                delay = self._on_failure(attempt, request, exc)
-            else:
+            response: httpx.Response | None = None
+            async with self._slot(request) as slot:
+                token = await self._auth() if self._auth and not request.signed_url else None
+                try:
+                    with self._prepare(request, arguments, token) as prepared:
+                        response = await self._http.request(**prepared)
+                    slot.quota = _quota(response)
+                except httpx.RequestError as exc:
+                    delay = self._on_failure(attempt, request, exc)
+            if response is not None:
                 if response.is_success:
                     return operation.decode(response.content)
                 # The token may have expired on the way: try once more if the provider has another one.
@@ -215,6 +242,24 @@ class AsyncTransport(_Transport):
                 delay = self._on_status(attempt, request, response)
             await asyncio.sleep(delay)
             attempt += 1
+
+    @asynccontextmanager
+    async def _slot(self, request: Request) -> AsyncIterator[_Slot]:
+        """Wait for the turn of one attempt, and tell the limiter when it ends."""
+        slot = _Slot()
+        limiter = None if request.signed_url else self._limiter
+        if limiter is None:
+            yield slot
+            return
+        wait = await limiter.areserve(request.bucket)
+        try:
+            if wait:
+                await asyncio.sleep(wait)
+            yield slot
+        finally:
+            if isinstance(limiter, AsyncQuotaObserver):
+                # Shielded, so that a limiter that counts running requests never misses the end of one.
+                await asyncio.shield(limiter.acompleted(request.bucket, slot.quota))
 
     async def close(self) -> None:
         if self._owns_http:
@@ -241,6 +286,24 @@ def _status_error(response: httpx.Response) -> APIStatusError:
         policy_name=body.get("policyName"),
         retry_after=_retry_after(response),
     )
+
+
+def _quota(response: httpx.Response) -> Quota | None:
+    def read(name: str) -> int | None:
+        try:
+            return int(response.headers[f"X-HubSpot-RateLimit-{name}"])
+        except KeyError, ValueError:
+            return None
+
+    interval = read("Interval-Milliseconds")
+    quota = Quota(
+        limit=read("Max"),
+        remaining=read("Remaining"),
+        interval=None if interval is None else interval / 1000,
+        daily_limit=read("Daily"),
+        daily_remaining=read("Daily-Remaining"),
+    )
+    return None if quota == Quota() else quota
 
 
 def _phrase(status: int) -> str:

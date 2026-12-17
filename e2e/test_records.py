@@ -1,7 +1,21 @@
+from typing import ClassVar, override
+
 import pytest
 
 import hubwise.crm.objects
-from hubwise import AsyncClient, AuthenticationError, BadRequestError, Client, Company, Contact, NotFoundError
+from hubwise import (
+    AsyncClient,
+    AuthenticationError,
+    BadRequestError,
+    Bucket,
+    Client,
+    Company,
+    Contact,
+    InMemoryRateLimiter,
+    NotFoundError,
+    Quota,
+    QuotaObserver,
+)
 
 from .conftest import Retry, Trash
 
@@ -164,3 +178,22 @@ def test_errors_keep_the_whole_answer(hs: Client, trash: Trash, unique: str) -> 
     with pytest.raises(BadRequestError) as caught:
         hs.objects(Contact).update(jane)
     assert caught.value.body["errors"][0]["context"] == {"propertyName": ["lifecyclestage"]}
+
+
+def test_quotas_given_by_hubspot(token: str) -> None:
+    class Observer(InMemoryRateLimiter, QuotaObserver):
+        seen: ClassVar[list[Quota | None]] = []
+
+        @override
+        def completed(self, bucket: Bucket, quota: Quota | None) -> None:
+            self.seen.append(quota)
+
+    with Client(token, rate_limiter=Observer()) as hs:
+        next(hs.objects(Contact).list(limit=1), None)
+        hs.objects(Contact).count()
+    window, search = Observer.seen
+    assert window is not None
+    assert window.limit
+    assert window.interval == 10
+    assert search is not None
+    assert search.daily_remaining

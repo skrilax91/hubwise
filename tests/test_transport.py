@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, tzinfo
 from pathlib import Path
@@ -10,9 +11,13 @@ from hubwise import (
     APIConnectionError,
     APIStatusError,
     AsyncClient,
+    AsyncQuotaObserver,
+    Bucket,
     Client,
     Contact,
     InMemoryRateLimiter,
+    Quota,
+    QuotaObserver,
     RateLimitError,
     RateLimits,
     ResponseDecodeError,
@@ -205,3 +210,105 @@ async def test_async_files(sleeps: list[float], tmp_path: Path) -> None:
     async with AsyncClient("token", http_client=http) as hs:
         await hs.request("POST", "/files", files=[("file", file)])
     assert [b"meow" in body for body in bodies] == [True, True]
+
+
+class Recorder(QuotaObserver, AsyncQuotaObserver):
+    """Counts the running requests, and keeps what HubSpot says."""
+
+    def __init__(self, wait: float = 0.0) -> None:
+        self.wait = wait
+        self.running = 0
+        self.seen: list[tuple[Bucket, Quota | None]] = []
+
+    def reserve(self, bucket: Bucket) -> float:
+        self.running += 1
+        return self.wait
+
+    async def areserve(self, bucket: Bucket) -> float:
+        return self.reserve(bucket)
+
+    @override
+    def completed(self, bucket: Bucket, quota: Quota | None) -> None:
+        self.running -= 1
+        self.seen.append((bucket, quota))
+
+    @override
+    async def acompleted(self, bucket: Bucket, quota: Quota | None) -> None:
+        await asyncio.sleep(0)
+        self.completed(bucket, quota)
+
+
+DAY = {"X_HubSpot_RateLimit_Daily": "1000", "X_HubSpot_RateLimit_Daily_Remaining": "900"}
+WINDOW = {
+    "X_HubSpot_RateLimit_Max": "190",
+    "X_HubSpot_RateLimit_Remaining": "188",
+    "X_HubSpot_RateLimit_Interval_Milliseconds": "10000",
+}
+
+
+def answers() -> list[httpx.Response | Exception]:
+    return [
+        reply(503, **DAY, **WINDOW),
+        httpx.ReadTimeout("slow"),
+        reply(429, **DAY),
+        reply(200, X_HubSpot_RateLimit_Max="many"),
+    ]
+
+
+SEEN = [
+    ("default", Quota(limit=190, remaining=188, interval=10.0, daily_limit=1000, daily_remaining=900)),
+    ("default", None),
+    ("default", Quota(daily_limit=1000, daily_remaining=900)),
+    ("default", None),
+]
+
+
+def test_limiter_is_told_the_end_of_each_attempt(hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    limiter = Recorder()
+    hubspot.script(*answers())
+    http = httpx.Client(transport=httpx.MockTransport(hubspot.handle))
+    with http, Client("t", http_client=http, rate_limiter=limiter) as hs:
+        hs.request("GET", "/x")
+    assert limiter.seen == SEEN
+    assert limiter.running == 0
+
+
+async def test_async_limiter_is_told_the_end_of_each_attempt(hubspot: FakeHubSpot, sleeps: list[float]) -> None:
+    limiter = Recorder()
+    hubspot.script(*answers())
+    http = httpx.AsyncClient(transport=httpx.MockTransport(hubspot.ahandle))
+    async with http, AsyncClient("t", http_client=http, rate_limiter=limiter) as hs:
+        await hs.request("GET", "/x")
+    assert limiter.seen == SEEN
+    assert limiter.running == 0
+
+
+def test_limiter_is_told_when_nothing_was_sent(hubspot: FakeHubSpot) -> None:
+    def no_token() -> str:
+        raise LookupError
+
+    limiter = Recorder()
+    with Client(auth=no_token, rate_limiter=limiter) as hs, pytest.raises(LookupError):
+        hs.request("GET", "/x")
+    assert limiter.seen == [("default", None)]
+
+
+@pytest.mark.parametrize("wait", [0.0, 60.0])
+async def test_limiter_is_told_when_a_request_is_cancelled(wait: float) -> None:
+    async def never(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        return reply()
+
+    limiter = Recorder(wait)
+    http = httpx.AsyncClient(transport=httpx.MockTransport(never))
+    async with http, AsyncClient("t", http_client=http, rate_limiter=limiter) as hs:
+        task = asyncio.create_task(hs.request("GET", "/x"))
+        await asyncio.sleep(0.01)
+        assert limiter.running == 1
+        task.cancel()
+        await asyncio.sleep(0)
+        task.cancel()  # A second cancellation must not interrupt the limiter.
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.01)
+    assert limiter.seen == [("default", None)]

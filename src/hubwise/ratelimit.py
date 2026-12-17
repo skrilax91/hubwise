@@ -7,12 +7,22 @@ other libraries, behind ``reserve`` or ``areserve``: see ``docs/reliability.md``
 
 import threading
 import time
+from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, Protocol, Self
 
-__all__ = ["AsyncRateLimiter", "Bucket", "InMemoryRateLimiter", "RateLimiter", "RateLimits"]
+__all__ = [
+    "AsyncQuotaObserver",
+    "AsyncRateLimiter",
+    "Bucket",
+    "InMemoryRateLimiter",
+    "Quota",
+    "QuotaObserver",
+    "RateLimiter",
+    "RateLimits",
+]
 
 type Bucket = Literal["default", "search", "associations"]
 
@@ -37,6 +47,45 @@ class AsyncRateLimiter(Protocol):
         A limiter that waits by itself returns 0.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Quota:
+    """What HubSpot says about the quotas of the account, calls of other apps included.
+
+    A field is ``None`` when the response does not give it: searches and associations only give the daily quota.
+    """
+
+    limit: int | None = None
+    remaining: int | None = None
+    # Seconds covered by ``limit``.
+    interval: float | None = None
+    daily_limit: int | None = None
+    daily_remaining: int | None = None
+
+
+class QuotaObserver(ABC):
+    """A limiter of :class:`hubwise.Client` that is told when each request ends, and what remains."""
+
+    @abstractmethod
+    def completed(self, bucket: Bucket, quota: Quota | None) -> None:
+        """Take the end of a request into account.
+
+        Called once for each ``reserve`` that returned, even if the request failed or was never sent.
+        ``quota`` is ``None`` when there is no response, or when it says nothing about quotas.
+        """
+
+
+class AsyncQuotaObserver(ABC):
+    """A limiter of :class:`hubwise.AsyncClient` that is told when each request ends, and what remains."""
+
+    @abstractmethod
+    async def acompleted(self, bucket: Bucket, quota: Quota | None) -> None:
+        """Take the end of a request into account.
+
+        Called once for each ``areserve`` that returned, even if the request failed or was cancelled.
+        ``quota`` is ``None`` when there is no response, or when it says nothing about quotas.
+        """
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

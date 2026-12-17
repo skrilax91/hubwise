@@ -8,6 +8,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 - Batch writes report the inputs that HubSpot did not answer about, in `result.failed` and `result.unanswered`. They were silently left out, with `result.ok` still true.
 - `hs.objects(model, properties=...)`: choose at runtime the properties to read.
 - A `Retry-After` header that holds a date is honored.
+- `QuotaObserver` and `AsyncQuotaObserver`: a rate limiter can be told when each request ends, with the quotas that HubSpot gives in its response.
 
 ## 0.8.0 (2026-12-17)
 
