@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.5.0 (2026-12-17)
+
 - `hs.schemas`: list, create, change and delete custom objects.
 
 ## 0.4.0 (2026-12-16)
