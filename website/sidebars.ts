@@ -20,7 +20,7 @@ const sidebars: SidebarsConfig = {
       { type: "doc", id: "account-settings", label: "Account settings" },
       "files",
     ]),
-    group("Run in production", ["authentication", "reliability", "webhooks", "raw-requests"]),
+    group("Run in production", ["authentication", "reliability", "webhooks", "raw-requests", "testing"]),
     group("Contribute", ["architecture"]),
   ],
 };

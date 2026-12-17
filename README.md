@@ -16,7 +16,6 @@
 <p align="center">
   <a href="https://skrilax91.github.io/hubwise/docs/getting-started"><b>Get started</b></a> ·
   <a href="https://skrilax91.github.io/hubwise/docs"><b>Documentation</b></a> ·
-  <a href="#roadmap"><b>Roadmap</b></a> ·
   <a href="https://github.com/skrilax91/hubwise/discussions"><b>Discussions</b></a> ·
   <a href="https://github.com/skrilax91/hubwise/blob/main/CONTRIBUTING.md"><b>Contribute</b></a>
 </p>
@@ -68,27 +67,13 @@ pip install hubwise
 
 Then follow the [getting started guide](https://skrilax91.github.io/hubwise/docs/getting-started). Coming from `hubspot-api-client`? Read the [migration guide](https://skrilax91.github.io/hubwise/docs/migrating).
 
-## Roadmap
-
-- [x] CRM objects, standard and custom: read, write, search, merge, batches, property history
-- [x] Associations, with labels
-- [x] Access to any endpoint
-- [x] Properties, pipelines and owners
-- [x] OAuth: installation and renewal of the tokens
-- [x] Command line tool that generates your models from your HubSpot account
-- [x] Webhooks: signatures and events
-- [x] Custom objects: create and change them
-- [x] Lists and their members
-- [x] Files, imports and exports
-
-Something missing? [Open an issue](https://github.com/skrilax91/hubwise/issues/new/choose) or vote for an existing one with 👍.
-
 ## Join in
 
 hubwise is built by people who integrate with HubSpot, and every contribution helps:
 
 - 💬 [Ask a question or share an idea](https://github.com/skrilax91/hubwise/discussions)
 - 🐛 [Report a bug](https://github.com/skrilax91/hubwise/issues/new/choose)
+- ✨ [Ask for a missing feature](https://github.com/skrilax91/hubwise/issues/new/choose), or vote for an existing one with 👍
 - 🌱 [Pick a good first issue](https://github.com/skrilax91/hubwise/labels/good%20first%20issue)
 - 🛠️ [Read the contributing guide](https://github.com/skrilax91/hubwise/blob/main/CONTRIBUTING.md): you need one tool and three commands
 - ⭐ Star the repository, so that others can find it
