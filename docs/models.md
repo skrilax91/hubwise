@@ -139,6 +139,8 @@ After a successful update, `changes` is empty again. After a failed one, it is u
 
 Values inside a list are not tracked: assign a new list instead of using `append`.
 
+A name that the model does not have, such as `contact.fristname = "Jane"`, raises an `AttributeError`. To keep data of your own on a subclass, declare it with a type, such as `source: str`, or start its name with `_`. It is never sent.
+
 ## Undeclared properties
 
 Use the HubSpot name between brackets to read or write the raw text of any property:

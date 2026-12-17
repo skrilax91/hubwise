@@ -9,6 +9,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 - `get`, `list` and `get_many` take `archived=True` to read the records in the recycle bin, and `archived_at` tells when a record was archived.
 - `contacts.history("123", Contact.firstname)` and `history_many`: read every value that a property had, when it changed and what changed it.
 - `contacts.merge(duplicate, into=contact)`: merge two records.
+- **Assigning an attribute that the model does not declare raises an `AttributeError`**, so that a misspelled property is no longer left out silently. If your subclasses store data of their own, declare it with a type, such as `source: str`.
 
 ## 0.9.0 (2026-12-17)
 
