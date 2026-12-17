@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Documentation
+    url: https://skrilax91.github.io/hubwise/docs
+    about: Guides for every feature, with examples.
   - name: Question or idea
     url: https://github.com/skrilax91/hubwise/discussions
     about: Ask for help, or discuss an idea before it becomes a request.
