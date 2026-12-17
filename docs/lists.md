@@ -16,6 +16,18 @@ The ID of a list differs from one account to another. In a script that runs on b
 
 The token needs the `crm.lists.read` scope, and `crm.lists.write` to change the members.
 
+## Types of lists
+
+`processing_type` tells how a list gets its members:
+
+| Type | Members | Can you change them? |
+| --- | --- | --- |
+| `MANUAL` | The ones you add. The list has no filters. | Yes |
+| `DYNAMIC` | HubSpot applies filters all the time: records enter and leave as their data changes. | No |
+| `SNAPSHOT` | HubSpot applies filters once, when the list is created. | Yes |
+
+In HubSpot's interface, `DYNAMIC` lists are called active, and the other two static.
+
 ## Read the members
 
 `members` iterates over record IDs. Pass them to `get_many` to fetch the records:
@@ -48,7 +60,7 @@ with Client("token") as hs:
 Both methods take objects or IDs, any number of them, and work like the other [batch methods](batches.md): check the result. A record that does not exist is in `result.failed`. Adding a member twice, or removing a record that is not a member, is not an error.
 
 - The records must be of the type of the list. An ID alone does not tell its type: if you pass a company to a list of contacts, HubSpot looks for a contact with the same ID.
-- HubSpot chooses the members of a `DYNAMIC` list from its filters, and refuses to change them. `MANUAL` and `SNAPSHOT` lists accept changes.
+- HubSpot refuses to change the members of a `DYNAMIC` list.
 
 ## Create, change or delete a list
 
