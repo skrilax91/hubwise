@@ -19,7 +19,7 @@ With `contacts = hs.objects(Contact)`:
 | --- | --- |
 | `HubSpot(access_token=...)` | `Client(...)` |
 | `crm.contacts.basic_api.get_by_id(id)` | `contacts.get(id)` |
-| `crm.contacts.basic_api.create(...)` | `contacts.create(Contact(...))` |
+| `crm.contacts.basic_api.create(...)` | `contacts.create(Contact(...))`, with `links=[...]` for its associations |
 | `crm.contacts.basic_api.update(id, ...)` | `contacts.update(contact)` |
 | `crm.contacts.basic_api.archive(id)` | `contacts.archive(id)` |
 | `crm.contacts.get_all()` | `contacts.list()` |

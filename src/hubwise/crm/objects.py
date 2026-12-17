@@ -1,14 +1,18 @@
 """Reading and writing CRM records."""
 
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from itertools import chain
+from types import MappingProxyType
 from typing import Any
 from uuid import uuid4
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Page, Record
-from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
+from hubwise.crm.associations import DefaultLinkTypes, Link
+from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, rejected, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
+from hubwise.errors import APIError
 from hubwise.models.base import CrmObject, Prop, encode_changes, property_names
 from hubwise.models.filters import Filter, Sort
 
@@ -18,6 +22,7 @@ type Key = Prop[Any] | str
 
 _BATCH_SIZE = 100
 _LIST_PAGE_SIZE = 100
+_NO_LINKS: Mapping[Any, Sequence[Link]] = MappingProxyType({})
 
 _decode_record = decoder(Record)
 _decode_page = decoder(Page[Record])
@@ -31,10 +36,13 @@ def _decode_empty_batch(content: bytes) -> Batch[Record]:
 class ObjectOperations[M: CrmObject]:
     """Builds the operations of one object type. Shared by both clients, performs no I/O."""
 
-    def __init__(self, model: type[M], api_version: str, properties: Iterable[Key] | None) -> None:
+    def __init__(
+        self, model: type[M], api_version: str, properties: Iterable[Key] | None, link_types: DefaultLinkTypes
+    ) -> None:
         if not model.object_type:
             raise TypeError(f"{model.__name__} must declare an object_type")
         self.model = model
+        self._link_types = link_types
         self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
         self._properties = model.property_names() if properties is None else property_names(properties)
 
@@ -63,10 +71,14 @@ class ObjectOperations[M: CrmObject]:
     def plan(self, filters: Sequence[Filter], query: str | None, sort: Sort | None) -> SearchPlan:
         return SearchPlan.build(filters, properties=self._properties, query=query, sort=sort)
 
-    def create(self, obj: M) -> Operation[M]:
+    def missing_types(self, links: Iterable[Link]) -> Iterable[Operation[None]]:
+        return self._link_types.missing(self.model.object_type, links)
+
+    def create(self, obj: M, links: Sequence[Link]) -> Operation[M]:
         _require_new(obj)
         sent = obj.changes
-        request = Request(method="POST", path=self._path, json={"properties": encode_changes(sent)})
+        body = {"properties": encode_changes(sent), "associations": self._links(links)}
+        request = Request(method="POST", path=self._path, json=body)
         return Operation(request, _absorber(obj, sent))
 
     def update(self, obj: M) -> Operation[M]:
@@ -95,11 +107,14 @@ class ObjectOperations[M: CrmObject]:
 
         return [BatchPlan(inputs=dict.fromkeys(ids), size=_BATCH_SIZE, build=build)]
 
-    def create_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
-        items = list(objects)
-        for obj in items:
+    def create_many(self, objects: Sequence[M], links: Mapping[M, Sequence[Link]]) -> Iterable[BatchPlan[Record, M, M]]:
+        for obj in objects:
             _require_new(obj)
-        return self._write_many("create", items, lambda obj: {"associations": []}, idempotent=False)
+        if strangers := links.keys() - set(objects):
+            raise ValueError(f"links has objects that are not to be created: {strangers}")
+        return self._write_many(
+            "create", objects, lambda obj: {"associations": self._links(links.get(obj, ()))}, idempotent=False
+        )
 
     def update_many(self, objects: Iterable[M]) -> Iterable[BatchPlan[Record, M, M]]:
         items = list(objects)
@@ -152,6 +167,9 @@ class ObjectOperations[M: CrmObject]:
         request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
         return Operation(request, _decode_empty_batch)
 
+    def _links(self, links: Sequence[Link]) -> list[dict[str, Any]]:
+        return self._link_types.to_wire(self.model.object_type, links)
+
     def _record_path(self, id: str) -> str:
         return f"{self._path}/{segment(id)}"
 
@@ -191,10 +209,15 @@ class Objects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.Client.objects`."""
 
     def __init__(
-        self, transport: SyncTransport, model: type[M], api_version: str, properties: Iterable[Key] | None
+        self,
+        transport: SyncTransport,
+        model: type[M],
+        api_version: str,
+        properties: Iterable[Key] | None,
+        link_types: DefaultLinkTypes,
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties)
+        self._ops = ObjectOperations(model, api_version, properties, link_types)
 
     def get(self, id: str, *, key: Key | None = None) -> M:
         """Fetch a record by ID, or by the value of a unique property given as ``key``."""
@@ -235,9 +258,14 @@ class Objects[M: CrmObject]:
         plan = self._ops.plan(filters, query, None)
         return self._transport.execute(self._ops.search_page(plan, SearchCursor(), 1)).total or 0
 
-    def create(self, obj: M) -> M:
-        """Create a record. ``obj`` receives its ID and is returned."""
-        return self._transport.execute(self._ops.create(obj))
+    def create(self, obj: M, *, links: Sequence[Link] = ()) -> M:
+        """Create a record. ``obj`` receives its ID and is returned.
+
+        ``links`` are records to associate with it, all in the same request: nothing is created if one is
+        invalid. Give an :class:`hubwise.Association` to choose the types of a link.
+        """
+        self._learn_types(links)
+        return self._transport.execute(self._ops.create(obj, links))
 
     def update(self, obj: M) -> M:
         """Send the changes of ``obj``, and only them. Does nothing when there are none."""
@@ -252,9 +280,18 @@ class Objects[M: CrmObject]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
         return run_batches(self._transport, self._ops.get_many(ids, key))
 
-    def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
-        """Create records in batches."""
-        return run_batches(self._transport, self._ops.create_many(objects))
+    def create_many(self, objects: Iterable[M], *, links: Mapping[M, Sequence[Link]] = _NO_LINKS) -> BatchResult[M, M]:
+        """Create records in batches.
+
+        ``links`` gives the records to associate with each object, as in ``create``.
+        """
+        items = list(objects)
+        plans = self._ops.create_many(items, links)
+        try:
+            self._learn_types(chain.from_iterable(links.values()))
+        except APIError as error:
+            return rejected(items, error)
+        return run_batches(self._transport, plans)
 
     def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Send the changes of each object in batches. Unchanged objects are skipped."""
@@ -271,6 +308,10 @@ class Objects[M: CrmObject]:
         """Move records to the recycle bin in batches."""
         return run_batches(self._transport, self._ops.archive_many(targets))
 
+    def _learn_types(self, links: Iterable[Link]) -> None:
+        for operation in self._ops.missing_types(links):
+            self._transport.execute(operation)
+
 
 class AsyncObjects[M: CrmObject]:
     """Records of one type. Get it from :meth:`hubwise.AsyncClient.objects`."""
@@ -281,10 +322,11 @@ class AsyncObjects[M: CrmObject]:
         model: type[M],
         api_version: str,
         properties: Iterable[Key] | None,
+        link_types: DefaultLinkTypes,
         max_concurrency: int,
     ) -> None:
         self._transport = transport
-        self._ops = ObjectOperations(model, api_version, properties)
+        self._ops = ObjectOperations(model, api_version, properties, link_types)
         self._max_concurrency = max_concurrency
 
     async def get(self, id: str, *, key: Key | None = None) -> M:
@@ -330,9 +372,14 @@ class AsyncObjects[M: CrmObject]:
         plan = self._ops.plan(filters, query, None)
         return (await self._transport.execute(self._ops.search_page(plan, SearchCursor(), 1))).total or 0
 
-    async def create(self, obj: M) -> M:
-        """Create a record. ``obj`` receives its ID and is returned."""
-        return await self._transport.execute(self._ops.create(obj))
+    async def create(self, obj: M, *, links: Sequence[Link] = ()) -> M:
+        """Create a record. ``obj`` receives its ID and is returned.
+
+        ``links`` are records to associate with it, all in the same request: nothing is created if one is
+        invalid. Give an :class:`hubwise.Association` to choose the types of a link.
+        """
+        await self._learn_types(links)
+        return await self._transport.execute(self._ops.create(obj, links))
 
     async def update(self, obj: M) -> M:
         """Send the changes of ``obj``, and only them. Does nothing when there are none."""
@@ -347,9 +394,20 @@ class AsyncObjects[M: CrmObject]:
         """Fetch records by ID, or by the value of a unique property given as ``key``."""
         return await arun_batches(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
 
-    async def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
-        """Create records in concurrent batches."""
-        return await arun_batches(self._transport, self._ops.create_many(objects), self._max_concurrency)
+    async def create_many(
+        self, objects: Iterable[M], *, links: Mapping[M, Sequence[Link]] = _NO_LINKS
+    ) -> BatchResult[M, M]:
+        """Create records in concurrent batches.
+
+        ``links`` gives the records to associate with each object, as in ``create``.
+        """
+        items = list(objects)
+        plans = self._ops.create_many(items, links)
+        try:
+            await self._learn_types(chain.from_iterable(links.values()))
+        except APIError as error:
+            return rejected(items, error)
+        return await arun_batches(self._transport, plans, self._max_concurrency)
 
     async def update_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Send the changes of each object in concurrent batches. Unchanged objects are skipped."""
@@ -365,6 +423,10 @@ class AsyncObjects[M: CrmObject]:
     async def archive_many(self, targets: Iterable[M | str]) -> BatchResult[str, str]:
         """Move records to the recycle bin in concurrent batches."""
         return await arun_batches(self._transport, self._ops.archive_many(targets), self._max_concurrency)
+
+    async def _learn_types(self, links: Iterable[Link]) -> None:
+        for operation in self._ops.missing_types(links):
+            await self._transport.execute(operation)
 
 
 def _absorber[M: CrmObject](obj: M, sent: Mapping[str, str | None]) -> Any:

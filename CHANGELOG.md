@@ -5,6 +5,7 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 ## Unreleased
 
 - `hs.associations.list_many` and `delete_many`: read and remove the links of many records in batches.
+- `create` and `create_many` take `links`: create records already associated with others, in the same request.
 
 ## 0.9.0 (2026-12-17)
 
