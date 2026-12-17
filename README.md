@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/skrilax91/hubwise/blob/main/docs/getting-started.md"><b>Get started</b></a> ·
-  <a href="https://github.com/skrilax91/hubwise/tree/main/docs"><b>Documentation</b></a> ·
+  <a href="https://skrilax91.github.io/hubwise/docs/getting-started"><b>Get started</b></a> ·
+  <a href="https://skrilax91.github.io/hubwise/docs"><b>Documentation</b></a> ·
   <a href="#roadmap"><b>Roadmap</b></a> ·
   <a href="https://github.com/skrilax91/hubwise/discussions"><b>Discussions</b></a> ·
   <a href="https://github.com/skrilax91/hubwise/blob/main/CONTRIBUTING.md"><b>Contribute</b></a>
@@ -65,7 +65,7 @@ hubwise requires Python 3.14 or later.
 pip install hubwise
 ```
 
-Then follow the [getting started guide](https://github.com/skrilax91/hubwise/blob/main/docs/getting-started.md). Coming from `hubspot-api-client`? Read the [migration guide](https://github.com/skrilax91/hubwise/blob/main/docs/migrating.md).
+Then follow the [getting started guide](https://skrilax91.github.io/hubwise/docs/getting-started). Coming from `hubspot-api-client`? Read the [migration guide](https://skrilax91.github.io/hubwise/docs/migrating).
 
 ## Roadmap
 

@@ -40,8 +40,11 @@ from hubwise import ImportFile
 cars = ImportFile("cars.csv", "2-1234567", {"Plate": "plate", "Seats": "number_of_seats"}, key="plate")
 ```
 
-> [!WARNING]
-> If no column identifies the records, every import creates new ones.
+:::warning
+
+If no column identifies the records, every import creates new ones.
+
+:::
 
 ### Several types in one file
 

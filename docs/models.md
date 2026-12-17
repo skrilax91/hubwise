@@ -139,31 +139,6 @@ After a successful update, `changes` is empty again. After a failed one, it is u
 
 Values inside a list are not tracked: assign a new list instead of using `append`.
 
-## Archived records
-
-HubSpot keeps archived records in its recycle bin for 90 days. Read them with `archived=True`:
-
-```python
-from datetime import UTC, datetime, timedelta
-
-from hubwise import Client, Contact
-
-with Client("token") as hs:
-    contacts = hs.objects(Contact)
-    since = datetime.now(UTC) - timedelta(days=1)
-    for contact in contacts.list(archived=True):
-        if contact.archived_at and contact.archived_at >= since:
-            print(contact.id, "was archived")
-
-    contact = contacts.get("123", archived=True)
-    print(contact.archived, contact.archived_at)
-```
-
-- `list` gives **only** the archived records. HubSpot cannot filter or sort them by date, so read them all to find the recent ones. A record appears about 10 seconds after it was archived: if you look for new ones regularly, go back a few minutes before your last run.
-- `get` and `get_many` find **both** the archived records and the others: check `archived`. They take IDs only, not a `key`.
-- A merged record is not archived: it is not in `list(archived=True)`, and `get` returns the record it was merged into.
-- `search` never finds archived records.
-
 ## Undeclared properties
 
 Use the HubSpot name between brackets to read or write the raw text of any property:
@@ -189,45 +164,3 @@ with Client("token") as hs:
 ```
 
 They replace those of the model, for every read made with `contacts`. A property of the model that is not in the list is `None`, even if it has a value in HubSpot. To add some instead, pass `[*Contact.property_names(), "favorite_color"]`.
-
-## Property history
-
-Read every value that a property had, the latest one first:
-
-```python
-from hubwise import Client, Deal
-
-with Client("token") as hs:
-    deals = hs.objects(Deal)
-    for version in deals.history("123", Deal.stage):
-        print(version.changed_at, version.value, version.source, version.user_id)
-
-    result = deals.history_many(["123", "456"], Deal.stage)
-    for deal_id, versions in result.succeeded:
-        print(deal_id, len(versions))
-```
-
-- Give objects or IDs. `history_many` works like any other [batch](batches.md), with 50 records per request.
-- `value` has the type of the property, and is `None` when it was cleared. It is decoded when you read it: an old choice that your enum does not have raises `PropertyDecodeError`, but `raw` always gives the text.
-- `source` tells what made the change, such as `CRM_UI`, `INTEGRATION` or `MERGE_OBJECTS`. `user_id` is the user, if HubSpot gives it. It matches `owner.user_id`, not `owner.id`.
-- The history is empty if the property never had a value, and also if it does not exist.
-- For a merged record, `history_many` gives its current ID, not the old one you passed.
-
-## Merge duplicates
-
-```python
-from hubwise import Client, Contact
-
-with Client("token") as hs:
-    contacts = hs.objects(Contact)
-    merged = contacts.merge("456", into="123")  # IDs or objects
-    print(merged.id)
-    jane = contacts.get(merged.id)
-```
-
-**A merge cannot be undone.** HubSpot mostly keeps the values of `into`, and takes those of the duplicate where it has none. [Some properties have their own rules](https://knowledge.hubspot.com/records/merge-records), such as the lifecycle stage.
-
-- **Always store the ID that `merge` returns.** It is a new one until March 1, 2027. From then on, HubSpot [keeps the ID of `into`](https://developers.hubspot.com/changelog/breaking-change-primary-record-id-now-preserved-after-merge).
-- Reading or updating an old ID still works, but [its associations do not follow](associations.md#many-links).
-- `merge` returns a reference and not the record, because HubSpot can answer with values that are not final. Objects you pass are left as they are, and their unsent changes are not sent.
-- A record that was already merged into another is refused with a `BadRequestError`: use its current ID.

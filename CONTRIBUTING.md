@@ -29,6 +29,18 @@ Tests run in memory: you need neither a HubSpot account nor a token.
 
 4. Update the documentation in `docs/` and add a line under "Unreleased" in `CHANGELOG.md` if users will notice the change.
 
+## Preview the documentation
+
+The pages are the Markdown files of `docs/`, and `website/` turns them into [the site](https://skrilax91.github.io/hubwise/) with [Docusaurus](https://docusaurus.io). With Node.js 24 or later:
+
+```sh
+cd website
+npm ci
+npm start
+```
+
+A new page also goes in `website/sidebars.ts`. `npm run build` fails on broken links. The site is published at each merge on `main`.
+
 ## Test against HubSpot
 
 The tests in `e2e/` check our assumptions on a real account. They are optional, and **create and delete data: never use an account you care about**.

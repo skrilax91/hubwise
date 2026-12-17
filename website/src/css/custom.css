@@ -1,0 +1,113 @@
+@import "@fontsource-variable/bricolage-grotesque/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
+/* Colors of the logo: indigo, teal, and amber for the beak. */
+:root {
+  --ifm-color-primary: #0f766e;
+  --ifm-color-primary-dark: #0e6a63;
+  --ifm-color-primary-darker: #0d645e;
+  --ifm-color-primary-darkest: #0b524d;
+  --ifm-color-primary-light: #108279;
+  --ifm-color-primary-lighter: #11887f;
+  --ifm-color-primary-lightest: #139a8f;
+  --ifm-font-color-base: #1f2040;
+  --ifm-heading-color: #1e1b4b;
+  --ifm-color-content-secondary: #55577a;
+  --ifm-heading-font-family: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --ifm-font-family-monospace: "JetBrains Mono Variable", ui-monospace, monospace;
+  --ifm-code-font-size: 88%;
+  --ifm-pre-border-radius: 10px;
+  --ifm-code-border-radius: 5px;
+  --ifm-navbar-shadow: none;
+  --ifm-footer-background-color: transparent;
+  --docusaurus-highlighted-code-line-bg: rgb(99 102 241 / 12%);
+  --hubwise-tint: #eef2ff;
+  --hubwise-line: #dfe1f2;
+}
+
+[data-theme="dark"] {
+  --ifm-color-primary: #2dd4bf;
+  --ifm-color-primary-dark: #26bfac;
+  --ifm-color-primary-darker: #23b3a1;
+  --ifm-color-primary-darkest: #1d9385;
+  --ifm-color-primary-light: #45d9c7;
+  --ifm-color-primary-lighter: #52dccb;
+  --ifm-color-primary-lightest: #78e4d7;
+  --ifm-background-color: #12122a;
+  --ifm-background-surface-color: #191938;
+  --ifm-navbar-background-color: #12122a;
+  --ifm-font-color-base: #dcdef2;
+  --ifm-heading-color: #fff;
+  --ifm-color-content-secondary: #a5a8cc;
+  --docusaurus-highlighted-code-line-bg: rgb(94 234 212 / 12%);
+  --hubwise-tint: #1e1d45;
+  --hubwise-line: #2c2c55;
+}
+
+.navbar {
+  border-bottom: 1px solid var(--hubwise-line);
+}
+
+.navbar__title {
+  font-family: var(--ifm-heading-font-family);
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
+.markdown {
+  --ifm-h1-vertical-rhythm-bottom: 1;
+  --ifm-h2-font-size: 1.7rem;
+  --ifm-h3-font-size: 1.25rem;
+}
+
+.markdown > p,
+.markdown > ul,
+.markdown > ol {
+  max-width: 46rem;
+}
+
+.markdown a:not(.hash-link):not(.card) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.markdown :not(pre) > code {
+  background: var(--hubwise-tint);
+  border: 0;
+}
+
+code {
+  font-variant-ligatures: none;
+}
+
+.theme-code-block {
+  border: 1px solid var(--hubwise-line);
+  box-shadow: none;
+}
+
+.theme-doc-sidebar-item-category-level-1 > .menu__list-item-collapsible > .menu__link {
+  color: var(--ifm-heading-color);
+  font-weight: 700;
+}
+
+.theme-doc-sidebar-item-category-level-1 {
+  margin-top: 1rem;
+}
+
+.footer {
+  border-top: 1px solid var(--hubwise-line);
+}
+
+.footer__copyright {
+  color: var(--ifm-color-content-secondary);
+  font-size: 0.85rem;
+  margin: 0 auto;
+  max-width: 46rem;
+}

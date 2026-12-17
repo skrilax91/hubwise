@@ -29,7 +29,7 @@ hubwise = "hubwise.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/skrilax91/hubwise"
-Documentation = "https://github.com/skrilax91/hubwise/tree/main/docs"
+Documentation = "https://skrilax91.github.io/hubwise/docs"
 Issues = "https://github.com/skrilax91/hubwise/issues"
 Changelog = "https://github.com/skrilax91/hubwise/blob/main/CHANGELOG.md"
 

@@ -51,8 +51,11 @@ with Client("token") as hs:
 
 `list_folders`, `get_folder`, `create_folder`, `update_folder` and `delete_folder`.
 
-> [!WARNING]
-> `delete_folder` also deletes the files and folders inside.
+:::warning
+
+`delete_folder` also deletes the files and folders inside.
+
+:::
 
 ## Attach a file to a record
 
