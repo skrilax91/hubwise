@@ -101,6 +101,7 @@ Filters, `query` and `sort` are those of [searches](search.md), without the limi
 Good to know:
 
 - HubSpot makes **30 exports a day** at most, one at a time. The others wait for their turn.
+- It refuses for several minutes to repeat an export that has the same name, with a `ConflictError`. hubwise gives each export a unique name: if you pass `name`, make it unique too.
 - It sends a zip archive instead of a CSV file above 2 MB. Open it with `zipfile` from the standard library.
 - `download` holds the whole file in memory. For a huge one, stream the address given by `hs.exports.signed_url(export.id)`. Anyone can open it for five minutes: do not log it.
 

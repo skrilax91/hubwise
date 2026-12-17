@@ -39,8 +39,6 @@ class Request:
     bucket: Bucket = "default"
     # ``None`` derives it from the method. POST calls that are safe to repeat set it explicitly.
     idempotent: bool | None = None
-    # A conflict (409) is temporary: HubSpot did nothing, and will accept the same request later.
-    retry_conflict: bool = False
     # ``path`` is a full URL that HubSpot signed. It may be on another host, so the token is never sent to it.
     signed_url: bool = False
 

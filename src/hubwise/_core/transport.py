@@ -102,7 +102,7 @@ class _Transport:
     def _on_status(self, attempt: int, request: Request, response: httpx.Response) -> float:
         """Return the delay before the next attempt, or raise."""
         error = _status_error(response)
-        delay = self._retry.after_status(attempt, error, idempotent=request.can_repeat, busy=request.retry_conflict)
+        delay = self._retry.after_status(attempt, error, idempotent=request.can_repeat)
         if delay is None:
             raise error
         return delay

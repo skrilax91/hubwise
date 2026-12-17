@@ -1,6 +1,7 @@
 """Files, imports and exports."""
 
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -342,12 +343,12 @@ def test_export_a_list(client: Client, hubspot: FakeHubSpot) -> None:
         client.exports.start(Contact, Contact.email.is_known(), list_id="12")
 
 
-def test_export_waits_for_its_turn(client: Client, hubspot: FakeHubSpot, sleeps: list[float]) -> None:
-    hubspot.script(
-        reply(409, {"message": "Export is already running"}), reply(202, {"id": "5"}), reply(json=export("DEFERRED"))
-    )
-    assert client.exports.start(Contact).state == "DEFERRED"
-    assert sleeps == [2.0]
+def test_exports_have_different_names(client: Client, hubspot: FakeHubSpot) -> None:
+    hubspot.script(*[reply(202, {"id": "5"}), reply(json=export("DEFERRED"))] * 2)
+    client.exports.start(Contact)
+    time.sleep(0.002)
+    client.exports.start(Contact)
+    assert hubspot.body(0)["exportName"] != hubspot.body(2)["exportName"]
 
 
 def test_export_without_a_file(client: Client, hubspot: FakeHubSpot) -> None:

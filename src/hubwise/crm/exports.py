@@ -1,7 +1,7 @@
 """Exports of records to a file."""
 
 from collections.abc import Callable, Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import reduce
 from operator import and_
 from typing import Any, Literal, TypedDict, Unpack
@@ -48,7 +48,7 @@ class ExportOptions(TypedDict, total=False):
 
     ``properties`` are those of the model by default. ``list_id`` exports the members of a list, instead of
     filters. ``labels`` writes what people see in HubSpot instead of the names and values of the API.
-    ``associated`` adds the IDs of the linked records of up to four types.
+    ``associated`` adds the IDs of the linked records of up to four types. ``name`` is unique by default.
     """
 
     properties: Iterable[Prop[Any] | str]
@@ -89,7 +89,7 @@ class ExportOperations:
         if properties is None:
             properties = () if isinstance(object_type, str) else object_type.property_names()
         body: dict[str, Any] = {
-            "exportName": options.get("name") or f"{type_name(object_type)} export",
+            "exportName": options.get("name") or _unique_name(object_type),
             "format": options.get("format", "CSV"),
             "language": options.get("language", "EN"),
             "objectType": type_name(object_type),
@@ -103,8 +103,7 @@ class ExportOperations:
             body |= {"exportType": "LIST", "listId": options["list_id"]}
         else:
             body |= {"exportType": "VIEW", "publicCrmSearchRequest": _search(filters, options)}
-        # HubSpot sometimes answers "already running" right after the end of another export.
-        request = Request(method="POST", path=f"{self._path}/async", json=body, retry_conflict=True)
+        request = Request(method="POST", path=f"{self._path}/async", json=body)
         return Operation(request, lambda content: _decode_locator(content).id)
 
     def get(self, id: str) -> Operation[Export]:
@@ -116,6 +115,11 @@ class ExportOperations:
 
     def download(self, url: str) -> Operation[bytes]:
         return Operation(Request(method="GET", path=url, signed_url=True), bytes)
+
+
+def _unique_name(object_type: ObjectType) -> str:
+    """HubSpot refuses for minutes to repeat an export that has the same name."""
+    return f"{type_name(object_type)} {datetime.now(UTC).isoformat(sep=' ', timespec='milliseconds')}"
 
 
 def _search(filters: tuple[Filter, ...], options: ExportOptions) -> dict[str, Any]:
