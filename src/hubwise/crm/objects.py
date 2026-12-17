@@ -38,14 +38,15 @@ class ObjectOperations[M: CrmObject]:
         self._path = f"/crm/objects/{api_version}/{segment(model.object_type)}"
         self._properties = model.property_names() if properties is None else property_names(properties)
 
-    def get(self, id: str, key: Key | None) -> Operation[M]:
-        params = {"properties": ",".join(self._properties)}
+    def get(self, id: str, key: Key | None, archived: bool) -> Operation[M]:
+        _check_key(key, archived)
+        params = {"properties": ",".join(self._properties), **_archived(archived)}
         if key is not None:
             params["idProperty"] = _key_name(key)
         return Operation(Request(method="GET", path=self._record_path(id), params=params), self._decode)
 
-    def list_page(self, after: str | None, limit: int) -> Operation[Page[Record]]:
-        params = {"properties": ",".join(self._properties), "limit": str(limit)}
+    def list_page(self, after: str | None, limit: int, archived: bool) -> Operation[Page[Record]]:
+        params = {"properties": ",".join(self._properties), "limit": str(limit), **_archived(archived)}
         if after is not None:
             params["after"] = after
         return Operation(Request(method="GET", path=self._path, params=params), _decode_page)
@@ -77,7 +78,9 @@ class ObjectOperations[M: CrmObject]:
     def archive(self, target: M | str) -> Operation[None]:
         return Operation(Request(method="DELETE", path=self._record_path(_id(target))), discard)
 
-    def get_many(self, ids: Iterable[str], key: Key | None) -> Iterable[BatchPlan[Record, M, str]]:
+    def get_many(self, ids: Iterable[str], key: Key | None, archived: bool) -> Iterable[BatchPlan[Record, M, str]]:
+        _check_key(key, archived)
+
         def build(group: tuple[str, ...]) -> Chunk[Record, M, str]:
             body: dict[str, Any] = {
                 "inputs": [{"id": id} for id in group],
@@ -88,7 +91,7 @@ class ObjectOperations[M: CrmObject]:
                 body["idProperty"] = _key_name(key)
             return Chunk(
                 inputs=group,
-                operation=self._batch("read", body, idempotent=True),
+                operation=self._batch("read", body, idempotent=True, params=_archived(archived)),
                 succeeded=lambda batch: map(self.model._from_record, batch.results),
                 locate=_by_id(group),
             )
@@ -148,8 +151,12 @@ class ObjectOperations[M: CrmObject]:
         # Sending a creation twice could make duplicates.
         return [BatchPlan(inputs=objects, size=_BATCH_SIZE, build=build, splittable=idempotent)]
 
-    def _batch(self, action: str, body: dict[str, Any], *, idempotent: bool) -> Operation[Batch[Record]]:
-        request = Request(method="POST", path=f"{self._path}/batch/{action}", json=body, idempotent=idempotent)
+    def _batch(
+        self, action: str, body: dict[str, Any], *, idempotent: bool, params: Mapping[str, str] | None = None
+    ) -> Operation[Batch[Record]]:
+        request = Request(
+            method="POST", path=f"{self._path}/batch/{action}", params=params, json=body, idempotent=idempotent
+        )
         return Operation(request, _decode_empty_batch)
 
     def _record_path(self, id: str) -> str:
@@ -196,16 +203,22 @@ class Objects[M: CrmObject]:
         self._transport = transport
         self._ops = ObjectOperations(model, api_version, properties)
 
-    def get(self, id: str, *, key: Key | None = None) -> M:
-        """Fetch a record by ID, or by the value of a unique property given as ``key``."""
-        return self._transport.execute(self._ops.get(id, key))
+    def get(self, id: str, *, key: Key | None = None, archived: bool = False) -> M:
+        """Fetch a record by ID, or by the value of a unique property given as ``key``.
 
-    def list(self, *, limit: int | None = None) -> Iterator[M]:
-        """Iterate over all records, fetching pages as needed."""
+        With ``archived``, records in the recycle bin are found too, by ID only.
+        """
+        return self._transport.execute(self._ops.get(id, key, archived))
+
+    def list(self, *, limit: int | None = None, archived: bool = False) -> Iterator[M]:
+        """Iterate over all records, fetching pages as needed.
+
+        With ``archived``, iterate over the records in the recycle bin instead.
+        """
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            page = self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE)), archived))
             yield from map(self._ops.model._from_record, page.results)
             remaining -= len(page.results)
             after = page.after
@@ -248,9 +261,12 @@ class Objects[M: CrmObject]:
         """Move a record to the recycle bin."""
         self._transport.execute(self._ops.archive(target))
 
-    def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
-        """Fetch records by ID, or by the value of a unique property given as ``key``."""
-        return run_batches(self._transport, self._ops.get_many(ids, key))
+    def get_many(self, ids: Iterable[str], *, key: Key | None = None, archived: bool = False) -> BatchResult[M, str]:
+        """Fetch records by ID, or by the value of a unique property given as ``key``.
+
+        With ``archived``, records in the recycle bin are found too, by ID only.
+        """
+        return run_batches(self._transport, self._ops.get_many(ids, key, archived))
 
     def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in batches."""
@@ -287,16 +303,24 @@ class AsyncObjects[M: CrmObject]:
         self._ops = ObjectOperations(model, api_version, properties)
         self._max_concurrency = max_concurrency
 
-    async def get(self, id: str, *, key: Key | None = None) -> M:
-        """Fetch a record by ID, or by the value of a unique property given as ``key``."""
-        return await self._transport.execute(self._ops.get(id, key))
+    async def get(self, id: str, *, key: Key | None = None, archived: bool = False) -> M:
+        """Fetch a record by ID, or by the value of a unique property given as ``key``.
 
-    async def list(self, *, limit: int | None = None) -> AsyncIterator[M]:
-        """Iterate over all records, fetching pages as needed."""
+        With ``archived``, records in the recycle bin are found too, by ID only.
+        """
+        return await self._transport.execute(self._ops.get(id, key, archived))
+
+    async def list(self, *, limit: int | None = None, archived: bool = False) -> AsyncIterator[M]:
+        """Iterate over all records, fetching pages as needed.
+
+        With ``archived``, iterate over the records in the recycle bin instead.
+        """
         after: str | None = None
         remaining = _remaining(limit)
         while remaining:
-            page = await self._transport.execute(self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE))))
+            page = await self._transport.execute(
+                self._ops.list_page(after, int(min(remaining, _LIST_PAGE_SIZE)), archived)
+            )
             for record in page.results:
                 yield self._ops.model._from_record(record)
             remaining -= len(page.results)
@@ -343,9 +367,14 @@ class AsyncObjects[M: CrmObject]:
         """Move a record to the recycle bin."""
         await self._transport.execute(self._ops.archive(target))
 
-    async def get_many(self, ids: Iterable[str], *, key: Key | None = None) -> BatchResult[M, str]:
-        """Fetch records by ID, or by the value of a unique property given as ``key``."""
-        return await arun_batches(self._transport, self._ops.get_many(ids, key), self._max_concurrency)
+    async def get_many(
+        self, ids: Iterable[str], *, key: Key | None = None, archived: bool = False
+    ) -> BatchResult[M, str]:
+        """Fetch records by ID, or by the value of a unique property given as ``key``.
+
+        With ``archived``, records in the recycle bin are found too, by ID only.
+        """
+        return await arun_batches(self._transport, self._ops.get_many(ids, key, archived), self._max_concurrency)
 
     async def create_many(self, objects: Iterable[M]) -> BatchResult[M, M]:
         """Create records in concurrent batches."""
@@ -381,6 +410,16 @@ def _remaining(limit: int | None) -> float:
     if limit < 0:
         raise ValueError("limit must be positive")
     return limit
+
+
+def _archived(archived: bool) -> dict[str, str]:
+    return {"archived": "true"} if archived else {}
+
+
+def _check_key(key: Key | None, archived: bool) -> None:
+    if archived and key is not None:
+        # Several archived records may have had the same value.
+        raise ValueError("HubSpot only finds archived records by ID: do not use key and archived together")
 
 
 def _key_name(key: Key) -> str:

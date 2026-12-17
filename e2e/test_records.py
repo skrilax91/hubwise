@@ -208,3 +208,25 @@ def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> No
     found = tickets.get(ticket.ref.id)
     assert (found.subject, found.content, found.stage, found.priority) == (unique, "Help", "2", "HIGH")
     eventually(lambda: tickets.count(Ticket.subject == unique) == 1)
+
+
+def test_archived_records(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
+    companies = hs.objects(Company)
+    gone, kept = [trash.add(Company(name=unique)) for _ in range(2)]
+    companies.create_many([gone, kept]).raise_for_failures()
+    companies.archive(gone)
+    ids = [gone.ref.id, kept.ref.id]
+
+    stored = companies.get(ids[0], archived=True)
+    assert stored.archived
+    assert stored.archived_at
+    assert stored.name == unique
+
+    found = companies.get_many(ids, archived=True)
+    assert {company.id: company.archived for company in found.succeeded} == {ids[0]: True, ids[1]: False}
+
+    def listed() -> set[str | None]:
+        return {company.id for company in companies.list(archived=True) if company.archived}
+
+    eventually(lambda: ids[0] in listed())
+    assert ids[1] not in listed()

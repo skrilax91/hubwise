@@ -1,4 +1,5 @@
 import inspect
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -275,3 +276,37 @@ async def test_async_properties_chosen_at_runtime(aclient: AsyncClient, hubspot:
 def test_a_single_property_name_is_refused(client: Client) -> None:
     with pytest.raises(TypeError, match="list of names"):
         client.objects(Contact, properties="email")
+
+
+ARCHIVED = {**record("1", email="a@b.c"), "archived": True, "archivedAt": "2026-01-03T00:00:00Z"}
+
+
+def test_archived_records(client: Client, hubspot: FakeHubSpot) -> None:
+    contacts = client.objects(Contact)
+    page = {"results": [ARCHIVED], "paging": {"next": {"after": "x"}}}
+    hubspot.script(
+        reply(json=ARCHIVED), reply(json=page), reply(json={"results": []}), reply(json={"results": [ARCHIVED]})
+    )
+    contact = contacts.get("1", archived=True)
+    assert contact.archived
+    assert contact.archived_at == datetime(2026, 1, 3, tzinfo=UTC)
+    assert [c.id for c in contacts.list(archived=True)] == ["1"]
+    assert [c.archived for c in contacts.get_many(["1"], archived=True).succeeded] == [True]
+    assert [request.url.params["archived"] for request in hubspot.requests] == ["true"] * 4
+
+
+async def test_async_archived_records(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
+    contacts = aclient.objects(Contact)
+    hubspot.script(reply(json=ARCHIVED), *[reply(json={"results": [ARCHIVED]}) for _ in range(2)])
+    assert (await contacts.get("1", archived=True)).archived
+    assert [c.id async for c in contacts.list(archived=True)] == ["1"]
+    assert (await contacts.get_many(["1"], archived=True)).ok
+    assert [request.url.params["archived"] for request in hubspot.requests] == ["true"] * 3
+
+
+def test_archived_records_have_no_key(client: Client) -> None:
+    contacts = client.objects(Contact)
+    with pytest.raises(ValueError, match="only finds archived records by ID"):
+        contacts.get("a@b.c", key=Contact.email, archived=True)
+    with pytest.raises(ValueError, match="only finds archived records by ID"):
+        contacts.get_many(["a@b.c"], key=Contact.email, archived=True)
