@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- `hs.schemas.add_association` and `remove_association`: relate a custom object to another type after its creation.
+
 ## 0.5.0 (2026-12-17)
 
 - `hs.schemas`: list, create, change and delete custom objects.
