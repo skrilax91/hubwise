@@ -29,6 +29,54 @@ with Client("token") as hs:
 - To update a record without reading it first, build it with its ID: `contacts.update(Contact(id="123", firstname="Jane"))`.
 - `archive` also takes an ID. The record goes to the recycle bin.
 
+## Update from another source
+
+When your data comes from a file or another system, you do not need to find out what changed. Read the records, assign every value, and hubwise sends only the differences:
+
+```python
+from hubwise import Client, Contact
+
+# Your data, by HubSpot ID
+rows = {
+    "123": {"first_name": "Jane", "mobile": "0102030405"},
+    "456": {"first_name": "Joe", "mobile": "0607080910"},
+}
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact)
+    found = contacts.get_many(rows)
+    for contact in found.succeeded:
+        row = rows[contact.ref.id]
+        contact.firstname = row["first_name"]
+        contact.phone = row["mobile"]
+
+    result = contacts.update_many(found.succeeded)  # skips the unchanged ones
+```
+
+- Check `found.failed` and `result.failed`, as for any [batch](batches.md#handle-failures).
+- **`None` clears the value in HubSpot.** If a value missing from your data must not erase anything, do not assign it.
+- A merged record comes back with its current ID. If that can happen, use `rows.get(contact.ref.id)` and handle the missing ones.
+- To see what is about to change, read `contact.changes`.
+
+If you only know the names of the properties at runtime, request them and assign them between brackets, as text:
+
+```python
+from hubwise import Client, Contact
+
+values = {"firstname": "Jane", "favorite_color": "blue"}
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact, properties=values)
+    contact = contacts.get("123")
+    for name, value in values.items():
+        contact[name] = value
+    contacts.update(contact)
+```
+
+A property that was not requested always counts as changed. Avoid `setattr`, which ignores a misspelled name.
+
+Reading first costs a request for 100 records. Skip it if most records change, or if you already know what did: build the objects with their ID and give them to `update_many`. To match on a unique property instead, and create the missing records, use [`upsert_many`](batches.md). Both send every value you set.
+
 ## Archived records
 
 HubSpot keeps archived records in its recycle bin for 90 days. Read them with `archived=True`:
