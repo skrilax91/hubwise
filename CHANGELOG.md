@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.9.0 (2026-12-17)
+
 - `APIStatusError.body`: the whole answer of HubSpot, to read the details that have no attribute.
 - Batch writes report the inputs that HubSpot did not answer about, in `result.failed` and `result.unanswered`. They were silently left out, with `result.ok` still true.
 - `hs.objects(model, properties=...)`: choose at runtime the properties to read.
