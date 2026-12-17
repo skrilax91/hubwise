@@ -208,3 +208,31 @@ def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> No
     found = tickets.get(ticket.ref.id)
     assert (found.subject, found.content, found.stage, found.priority) == (unique, "Help", "2", "HIGH")
     eventually(lambda: tickets.count(Ticket.subject == unique) == 1)
+
+
+def test_merge(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
+    contacts = hs.objects(Contact)
+    jane = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))
+    other = trash.add(Contact(email=f"{unique}b@example.com", firstname="Joan", phone="0102030405"))
+    contacts.create_many([jane, other]).raise_for_failures()
+
+    merged = contacts.merge(other, into=jane)
+    trash.add(Contact(id=merged.id))
+
+    def values() -> tuple[str | None, ...]:
+        record = contacts.get(merged.id)
+        return record.email, record.firstname, record.phone
+
+    eventually(lambda: values() == (jane.email, "Jane", "0102030405"))
+    assert {contacts.get(old).id for old in (jane.ref.id, other.ref.id)} == {merged.id}
+    with pytest.raises(BadRequestError):
+        contacts.merge(other, into=jane)
+
+
+def test_merge_companies(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
+    companies = hs.objects(Company)
+    acme, other = [trash.add(Company(name=f"{unique}{i}")) for i in range(2)]
+    companies.create_many([acme, other]).raise_for_failures()
+    merged = companies.merge(other.ref.id, into=acme.ref.id)
+    trash.add(Company(id=merged.id))
+    eventually(lambda: companies.get(merged.id).name == acme.name)

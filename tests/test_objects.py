@@ -14,6 +14,8 @@ from hubwise import (
     Contact,
     CrmObject,
     OAuthApp,
+    ObjectRef,
+    ServerError,
 )
 from hubwise.crm import (
     Associations,
@@ -143,6 +145,24 @@ def test_archive(client: Client, hubspot: FakeHubSpot) -> None:
     client.objects(Contact).archive("1")
     client.objects(Contact).archive(Contact(id="2"))
     assert [r.method for r in hubspot.requests] == ["DELETE", "DELETE"]
+
+
+def test_merge(client: Client, hubspot: FakeHubSpot) -> None:
+    jane = Contact(id="1")
+    hubspot.script(reply(json=record("3", email="a@b.c")))
+    merged = client.objects(Contact).merge("2", into=jane)
+    assert hubspot.path() == "/crm/objects/2026-09/contacts/merge"
+    assert hubspot.body() == {"primaryObjectId": "1", "objectIdToMerge": "2"}
+    assert merged == ObjectRef("contacts", "3")
+    assert jane.id == "1"
+
+
+async def test_async_merge(aclient: AsyncClient, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(500), reply(json=record("3")))
+    contacts = aclient.objects(Contact)
+    with pytest.raises(ServerError):  # never sent twice
+        await contacts.merge(Contact(id="2"), into="1")
+    assert (await contacts.merge(Contact(id="2"), into="1")).id == "3"
 
 
 def test_create_many_matches_results_and_errors_to_inputs(client: Client, hubspot: FakeHubSpot) -> None:

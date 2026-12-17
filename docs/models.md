@@ -164,3 +164,22 @@ with Client("token") as hs:
 ```
 
 They replace those of the model, for every read made with `contacts`. A property of the model that is not in the list is `None`, even if it has a value in HubSpot. To add some instead, pass `[*Contact.property_names(), "favorite_color"]`.
+
+## Merge duplicates
+
+```python
+from hubwise import Client, Contact
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact)
+    merged = contacts.merge("456", into="123")  # IDs or objects
+    print(merged.id)
+    jane = contacts.get(merged.id)
+```
+
+**A merge cannot be undone.** HubSpot mostly keeps the values of `into`, and takes those of the duplicate where it has none. [Some properties have their own rules](https://knowledge.hubspot.com/records/merge-records), such as the lifecycle stage.
+
+- **Always store the ID that `merge` returns.** It is a new one until March 1, 2027. From then on, HubSpot [keeps the ID of `into`](https://developers.hubspot.com/changelog/breaking-change-primary-record-id-now-preserved-after-merge).
+- Reading or updating an old ID still works, but [its associations do not follow](associations.md#many-links).
+- `merge` returns a reference and not the record, because HubSpot can answer with values that are not final. Objects you pass are left as they are, and their unsent changes are not sent.
+- A record that was already merged into another is refused with a `BadRequestError`: use its current ID.
