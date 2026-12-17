@@ -22,10 +22,12 @@ from hubwise.crm import (
     AsyncOwners,
     AsyncPipelines,
     AsyncProperties,
+    AsyncSchemas,
     Objects,
     Owners,
     Pipelines,
     Properties,
+    Schemas,
 )
 
 from .conftest import FakeHubSpot, record, reply
@@ -52,6 +54,7 @@ def echo(request: httpx.Request) -> httpx.Response:
         (Owners, AsyncOwners),
         (Pipelines, AsyncPipelines),
         (Properties, AsyncProperties),
+        (Schemas, AsyncSchemas),
         (OAuthApp, AsyncOAuthApp),
     ],
 )

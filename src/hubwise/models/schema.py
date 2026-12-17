@@ -1,12 +1,13 @@
-"""Settings of a HubSpot account: properties, pipelines and owners."""
+"""Settings of a HubSpot account: properties, custom objects, pipelines and owners."""
 
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, Required, TypedDict
+from typing import Any, Required, TypedDict, cast
 
 import msgspec
 
 __all__ = [
+    "ObjectSchema",
     "Owner",
     "Pipeline",
     "PipelineChanges",
@@ -16,6 +17,9 @@ __all__ = [
     "PropertyGroup",
     "PropertyGroupChanges",
     "PropertyOption",
+    "SchemaAssociation",
+    "SchemaChanges",
+    "SchemaLabels",
     "StageChanges",
     "Team",
 ]
@@ -38,7 +42,8 @@ class PropertyDefinition(msgspec.Struct, rename="camel", kw_only=True, frozen=Tr
     label: str
     type: str
     field_type: str
-    group_name: str
+    group_name: str = ""
+    """Can only be left empty when creating a custom object, which has its own group."""
     description: str | None = None
     options: tuple[PropertyOption, ...] = ()
     display_order: int | None = None
@@ -68,6 +73,8 @@ class PropertyDefinition(msgspec.Struct, rename="camel", kw_only=True, frozen=Tr
             if name not in _READ_ONLY and (value := getattr(self, name)) is not None
         }
         body.pop("options")
+        if not self.group_name:
+            del body["groupName"]
         return {**body, "options": _options(self.options)} if self.options else body
 
 
@@ -106,6 +113,54 @@ class PropertyGroupChanges(TypedDict, total=False):
 
     label: str
     display_order: int
+
+
+class SchemaLabels(msgspec.Struct, kw_only=True, frozen=True):
+    """Names of a custom object in the HubSpot interface."""
+
+    singular: str = ""
+    plural: str = ""
+
+
+class SchemaAssociation(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
+    """A link that records of two types can have. ``id`` is the ID of the association type."""
+
+    id: str
+    from_object_type_id: str
+    to_object_type_id: str
+    name: str | None = None
+
+
+class ObjectSchema(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
+    """A custom object as configured in HubSpot."""
+
+    name: str
+    object_type_id: str
+    """Identifies the object in the API, such as ``2-1234567``. It is different in each account."""
+    fully_qualified_name: str | None = None
+    labels: SchemaLabels = msgspec.field(default_factory=SchemaLabels)
+    description: str | None = None
+    primary_display_property: str = ""
+    secondary_display_properties: tuple[str, ...] = ()
+    required_properties: tuple[str, ...] = ()
+    searchable_properties: tuple[str, ...] = ()
+    properties: tuple[PropertyDefinition, ...] = ()
+    associations: tuple[SchemaAssociation, ...] = ()
+    archived: bool = False
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class SchemaChanges(TypedDict, total=False):
+    """What can be changed on an existing custom object. Lists are replaced."""
+
+    singular: str
+    plural: str
+    description: str
+    primary_display_property: str
+    secondary_display_properties: Iterable[str]
+    required_properties: Iterable[str]
+    searchable_properties: Iterable[str]
 
 
 class PipelineStage(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
@@ -201,6 +256,19 @@ def changes_to_wire(changes: PropertyChanges | PropertyGroupChanges | PipelineCh
     body: dict[str, Any] = {_camel(name): value for name, value in changes.items()}
     if "options" in body:
         body["options"] = _options(body["options"])
+    return body
+
+
+def schema_changes_to_wire(changes: SchemaChanges) -> dict[str, Any]:
+    """Build the body of a partial update. HubSpot keeps the label that is not sent."""
+    if not changes:
+        raise TypeError("nothing to update: pass at least one change")
+    body: dict[str, Any] = {}
+    for name, value in changes.items():
+        if name in {"singular", "plural"}:
+            body.setdefault("labels", {})[name] = value
+        else:
+            body[_camel(name)] = value if isinstance(value, str) else list(cast("Iterable[str]", value))
     return body
 
 

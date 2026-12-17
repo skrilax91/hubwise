@@ -55,19 +55,17 @@ def test_generated_model(hs: Client, unique: str, trash: Trash, tmp_path: Path) 
 
 
 def test_custom_object(hs: Client, unique: str, trash: Trash, tmp_path: Path) -> None:
-    schemas = "/crm-object-schemas/2026-09/schemas"
-    plate = {"name": "plate", "label": "Plate", "type": "string", "fieldType": "text", "hasUniqueValue": True}
-    definition = {
-        "name": unique,
-        "labels": {"singular": "Company car", "plural": "Company cars"},
-        "primaryDisplayProperty": "plate",
-        "requiredProperties": ["plate"],
-        "properties": [plate],
-        "associatedObjects": ["CONTACT"],
-    }
-    object_id = hs.request("POST", schemas, json=definition)["objectTypeId"]
-    trash.call(lambda: hs.request("DELETE", f"{schemas}/{object_id}", params={"archived": "true"}))
-    trash.call(lambda: hs.request("DELETE", f"{schemas}/{object_id}"))
+    plate = PropertyDefinition(name="plate", label="Plate", type="string", field_type="text", has_unique_value=True)
+    object_id = hs.schemas.create(
+        name=unique,
+        singular=unique,
+        plural=f"{unique}s",
+        properties=[plate],
+        primary_display_property="plate",
+        associated_objects=[Contact],
+    ).object_type_id
+    trash.call(lambda: hs.schemas.purge(object_id))
+    trash.call(lambda: hs.schemas.archive(object_id))
 
     model = generate(tmp_path / "models.py", f"Car={object_id}").Car
     assert model.object_type == object_id

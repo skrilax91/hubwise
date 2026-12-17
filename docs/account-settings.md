@@ -1,4 +1,4 @@
-# Properties, pipelines and owners
+# Properties, custom objects, pipelines and owners
 
 Methods that depend on an object type accept a model, such as `Contact`, or its name in the API, such as `"contacts"` or `"2-1234567"`.
 
@@ -58,6 +58,73 @@ with Client("source token") as source, Client("target token") as target:
     custom = [item for item in source.properties.list(Contact) if not item.hubspot_defined]
     target.properties.create_many(Contact, custom).raise_for_failures()
 ```
+
+## Custom objects
+
+`hs.schemas` manages the custom objects themselves. For their records, declare a [model](models.md) and use `hs.objects` as for contacts.
+
+```python
+from hubwise import Client, Contact, PropertyDefinition
+
+with Client("token") as hs:
+    car = hs.schemas.create(
+        name="car",
+        singular="Car",
+        plural="Cars",
+        properties=[
+            PropertyDefinition(name="plate", label="Plate", type="string", field_type="text", has_unique_value=True),
+            PropertyDefinition(name="color", label="Color", type="string", field_type="text"),
+        ],
+        primary_display_property="plate",
+        required_properties=["plate"],
+        associated_objects=[Contact],
+    )
+    print(car.object_type_id)  # such as 2-1234567: this is what identifies the object in the API
+
+    hs.schemas.update(car.object_type_id, plural="Company cars", secondary_display_properties=["color"])
+```
+
+- The `name` cannot be changed later. Names and labels must be unique in the account.
+- `associated_objects` are the objects whose records can be linked to yours. Activities, such as notes and tasks, are always included.
+- `update` replaces the lists it receives. To add or change a property, use `hs.properties` with the ID of the object.
+- HubSpot applies changes with a delay: `list` is up to date after a few seconds, but `get` may return the previous version for several minutes. The answers of `create` and `update` are always right.
+
+If the name is taken, `create` raises `ConflictError`. HubSpot itself does not refuse: it overwrites the settings of the existing object. hubwise therefore checks the existing names first, which takes one more request. It cannot notice an object created a few seconds ago, so do not create the same object from two programs at once.
+
+### Delete a custom object
+
+```python
+from hubwise import Client
+
+with Client("token") as hs:
+    hs.schemas.archive("2-1234567")  # refused if the object still has records
+    hs.schemas.purge("2-1234567")  # deletes it for good
+```
+
+> [!WARNING]
+> Creating an object with the name of an archived one also deletes the archived one for good.
+
+### Copy a custom object to another account
+
+```python
+from hubwise import Client, Contact
+
+with Client("sandbox token") as sandbox, Client("production token") as production:
+    car = next(schema for schema in sandbox.schemas.list() if schema.name == "car")
+    production.schemas.create(
+        name=car.name,
+        singular=car.labels.singular,
+        plural=car.labels.plural,
+        properties=[item for item in car.properties if not item.hubspot_defined],
+        primary_display_property=car.primary_display_property,
+        secondary_display_properties=car.secondary_display_properties,
+        required_properties=car.required_properties,
+        searchable_properties=car.searchable_properties,
+        associated_objects=[Contact],
+    )
+```
+
+The new object has another ID: see [how to use the same code in both accounts](models.md#sandbox-and-production).
 
 ## Pipelines
 

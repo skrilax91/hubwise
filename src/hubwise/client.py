@@ -15,6 +15,7 @@ from hubwise.crm.objects import AsyncObjects, Objects
 from hubwise.crm.owners import AsyncOwners, Owners
 from hubwise.crm.pipelines import AsyncPipelines, Pipelines
 from hubwise.crm.properties import AsyncProperties, Properties
+from hubwise.crm.schemas import AsyncSchemas, Schemas
 from hubwise.models.base import CrmObject
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
 from hubwise.retry import RetryPolicy
@@ -53,6 +54,7 @@ class Client:
         self.properties = Properties(self._transport, api_version)
         self.pipelines = Pipelines(self._transport, api_version)
         self.owners = Owners(self._transport, api_version)
+        self.schemas = Schemas(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> Objects[M]:
         """Access the records described by ``model``."""
@@ -122,6 +124,7 @@ class AsyncClient:
         self.properties = AsyncProperties(self._transport, api_version, max_concurrency)
         self.pipelines = AsyncPipelines(self._transport, api_version)
         self.owners = AsyncOwners(self._transport, api_version)
+        self.schemas = AsyncSchemas(self._transport, api_version)
 
     def objects[M: CrmObject](self, model: type[M]) -> AsyncObjects[M]:
         """Access the records described by ``model``."""

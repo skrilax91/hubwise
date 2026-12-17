@@ -3,12 +3,15 @@
 from hubwise.models.base import CrmObject, ObjectRef, Prop
 from hubwise.models.filters import Filter, Sort
 from hubwise.models.schema import (
+    ObjectSchema,
     Owner,
     Pipeline,
     PipelineStage,
     PropertyDefinition,
     PropertyGroup,
     PropertyOption,
+    SchemaAssociation,
+    SchemaLabels,
     Team,
 )
 from hubwise.models.standard import Company, Contact, Deal, Ticket
@@ -20,6 +23,7 @@ __all__ = [
     "Deal",
     "Filter",
     "ObjectRef",
+    "ObjectSchema",
     "Owner",
     "Pipeline",
     "PipelineStage",
@@ -27,6 +31,8 @@ __all__ = [
     "PropertyDefinition",
     "PropertyGroup",
     "PropertyOption",
+    "SchemaAssociation",
+    "SchemaLabels",
     "Sort",
     "Team",
     "Ticket",
