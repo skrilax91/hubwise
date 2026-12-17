@@ -7,14 +7,10 @@ from collections.abc import Iterable, Sequence, Set
 from dataclasses import replace
 from pathlib import Path
 
-import msgspec
-
-from hubwise._core.operation import segment
-from hubwise._core.version import DEFAULT_API_VERSION
 from hubwise.client import Client
 from hubwise.codegen import HEADER, STANDARD_NAMES, ObjectSource, class_name, render
 from hubwise.errors import HubwiseError, PermissionDeniedError
-from hubwise.models.schema import PropertyDefinition
+from hubwise.models.schema import ObjectSchema, PropertyDefinition
 
 __all__ = ["main"]
 
@@ -29,23 +25,12 @@ examples:
   hubwise models contacts deals --include hs_lead_status
   hubwise models contacts Car=2-1234567
 """
-_SCHEMAS = f"/crm-object-schemas/{DEFAULT_API_VERSION}/schemas"
 _SCOPE = "crm.schemas.custom.read"
 _DEFAULT_TYPES = ("contacts", "companies", "deals", "tickets")
 
 
 class _Failure(Exception):
     """Something the user can fix."""
-
-
-class _Labels(msgspec.Struct, kw_only=True):
-    singular: str | None = None
-
-
-class _Schema(msgspec.Struct, rename="camel", kw_only=True):
-    name: str
-    object_type_id: str
-    labels: _Labels = msgspec.field(default_factory=_Labels)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -135,7 +120,7 @@ def _discover(hs: Client) -> list[ObjectSource]:
         except PermissionDeniedError:
             _note(f"skipped {object_type}: the token has no access to them")
     try:
-        schemas = msgspec.convert(hs.request("GET", _SCHEMAS)["results"], list[_Schema])
+        schemas = hs.schemas.list()
     except PermissionDeniedError:
         _note(f"skipped custom objects: the token needs the scope {_SCOPE}")
         schemas = []
@@ -155,7 +140,7 @@ def _explicit(hs: Client, types: Iterable[str]) -> list[ObjectSource]:
             sources.append(_read(hs, name or STANDARD_NAMES[object_type], object_type))
             continue
         try:
-            schema = msgspec.convert(hs.request("GET", f"{_SCHEMAS}/{segment(object_type)}"), _Schema)
+            schema = hs.schemas.get(object_type)
         except PermissionDeniedError as error:
             if not name:
                 raise _Failure(
@@ -168,7 +153,7 @@ def _explicit(hs: Client, types: Iterable[str]) -> list[ObjectSource]:
     return sources
 
 
-def _read_custom(hs: Client, schema: _Schema, name: str = "") -> ObjectSource:
+def _read_custom(hs: Client, schema: ObjectSchema, name: str = "") -> ObjectSource:
     # HubSpot also accepts "p_" and the name, but fails to find it at times, at least after a creation.
     return _read(hs, name or class_name(schema.name), schema.object_type_id, schema.labels.singular or schema.name)
 

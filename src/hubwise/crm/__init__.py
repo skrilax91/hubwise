@@ -6,6 +6,7 @@ from hubwise.crm.objects import AsyncObjects, Objects
 from hubwise.crm.owners import AsyncOwners, Owners
 from hubwise.crm.pipelines import AsyncPipelines, Pipelines
 from hubwise.crm.properties import AsyncProperties, Properties
+from hubwise.crm.schemas import AsyncSchemas, Schemas
 
 __all__ = [
     "Association",
@@ -16,10 +17,12 @@ __all__ = [
     "AsyncOwners",
     "AsyncPipelines",
     "AsyncProperties",
+    "AsyncSchemas",
     "BatchFailure",
     "BatchResult",
     "Objects",
     "Owners",
     "Pipelines",
     "Properties",
+    "Schemas",
 ]
