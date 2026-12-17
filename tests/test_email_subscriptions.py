@@ -9,10 +9,10 @@ from hubwise import (
     AsyncClient,
     BadRequestError,
     Client,
+    NotFoundError,
     OptOut,
     OptOutStatus,
     ResponseDecodeError,
-    Subscriber,
     SubscriptionChange,
 )
 
@@ -89,7 +89,9 @@ def test_get(client: Client, hubspot: FakeHubSpot) -> None:
     assert (choice.explanation, choice.outcome) == ("why", None)
     assert hubspot.path() == f"{ROOT}/statuses/jane%40example.com"
     assert dict(hubspot.requests[0].url.params) == {"channel": "EMAIL"}
-    assert client.email.subscriptions.get(JOE) == Subscriber(JOE)
+    with pytest.raises(NotFoundError, match=JOE) as raised:
+        client.email.subscriptions.get(JOE)
+    assert raised.value.category == "OBJECT_NOT_FOUND"
 
 
 def test_get_many(client: Client, hubspot: FakeHubSpot) -> None:
@@ -105,15 +107,22 @@ def test_get_many(client: Client, hubspot: FakeHubSpot) -> None:
     assert hubspot.path() == f"{ROOT}/statuses/batch/read"
     assert hubspot.body() == {"inputs": ["Jane@Example.com", JOE, "nope", ANN]}
     assert dict(hubspot.requests[0].url.params) == {"channel": "EMAIL", "businessUnitId": "7"}
-    # Emails are given back as they were written, and those that HubSpot never saw are not a failure.
-    assert [(item.email, len(item.statuses)) for item in result.succeeded] == [("Jane@Example.com", 1), (JOE, 0)]
-    assert [failure.inputs for failure in result.failed] == [("nope",), (ANN,)]
+    # Emails are given back as they were written.
+    assert [(item.email, len(item.statuses)) for item in result.succeeded] == [("Jane@Example.com", 1)]
+    assert [(failure.category, failure.inputs) for failure in result.failed] == [
+        ("OBJECT_NOT_FOUND", (JOE,)),
+        ("VALIDATION_ERROR", ("nope",)),
+        (None, (ANN,)),
+    ]
     assert result.unanswered == [ANN]
 
 
 def test_batches_hold_100_people(client: Client, hubspot: FakeHubSpot) -> None:
-    hubspot.script(reply(json={"results": []}), reply(json={"results": []}))
+    def answer(*emails: str) -> dict[str, Any]:
+        return {"results": [{"subscriberIdString": email, "wideStatuses": []} for email in emails]}
+
     emails = [f"{i}@example.com" for i in range(101)]
+    hubspot.script(reply(json=answer(*emails[:100])), reply(json=answer(emails[100])))
     result = client.email.subscriptions.opt_out_status_many([*emails, "0@EXAMPLE.com"])
     assert len(result.succeeded) == 101
     assert [len(hubspot.body(index)["inputs"]) for index in range(2)] == [100, 1]
@@ -174,13 +183,17 @@ def test_update_many(client: Client, hubspot: FakeHubSpot) -> None:
     assert result.unanswered == [changes[5]]
 
 
-def test_the_last_change_wins(client: Client, hubspot: FakeHubSpot) -> None:
-    hubspot.script(reply(json={"results": [status(JANE, "UNSUBSCRIBED")]}))
-    before = SubscriptionChange(JANE, "44", "SUBSCRIBED")
-    after = SubscriptionChange("Jane@example.com", "44", "UNSUBSCRIBED")
-    assert client.email.subscriptions.update_many([before, after]).ok
-    [sent] = hubspot.body()["inputs"]
-    assert sent["statusState"] == "UNSUBSCRIBED"
+def test_duplicate_changes(client: Client, hubspot: FakeHubSpot) -> None:
+    hubspot.script(reply(json={"results": [status(JOE)]}))
+    yes, no = SubscriptionChange(JANE, "44", "SUBSCRIBED"), SubscriptionChange("Jane@Example.com", "44", "UNSUBSCRIBED")
+    same = SubscriptionChange(JOE, "44", "SUBSCRIBED")
+    result = client.email.subscriptions.update_many([yes, same, no, same])
+    # Only the caller knows which one of two different changes is right: neither is sent.
+    assert hubspot.body()["inputs"] == [{**same.to_wire(), "subscriberIdString": JOE}]
+    [conflict] = result.failed
+    assert conflict.inputs == (yes, no)
+    assert "none was sent" in conflict.message
+    assert [item.email for item in result.succeeded] == [JOE]
 
 
 def test_an_error_about_nobody_in_particular(client: Client, hubspot: FakeHubSpot) -> None:
@@ -220,9 +233,10 @@ def test_opt_out_status_many(client: Client, hubspot: FakeHubSpot) -> None:
     )
     result = client.email.subscriptions.opt_out_status_many([JANE, JOE, ANN, "nope"])
     assert hubspot.path() == f"{ROOT}/statuses/batch/unsubscribe-all/read"
-    assert [(item.email, item.opted_out) for item in result.succeeded] == [(JANE, True), (JOE, False), (ANN, False)]
-    # Never tell that someone did not opt out when HubSpot gave an error about them.
-    assert [failure.inputs for failure in result.failed] == [("nope",)]
+    assert [(item.email, item.opted_out) for item in result.succeeded] == [(JANE, True), (JOE, False)]
+    # HubSpot says nothing about the people it does not know.
+    assert [failure.inputs for failure in result.failed] == [("nope",), (ANN,)]
+    assert result.unanswered == [ANN]
 
 
 def test_unsubscribe_from_all(client: Client, hubspot: FakeHubSpot) -> None:

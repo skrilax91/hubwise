@@ -7,11 +7,11 @@ from typing import Any, Literal
 
 import msgspec
 
-from hubwise._core.operation import Operation, Request, decoder, segment
+from hubwise._core.operation import Operation, Request, decode_json, decoder, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.wire import Batch, ItemError, Wire
-from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
-from hubwise.errors import ResponseDecodeError
+from hubwise.crm.batch import BatchFailure, BatchPlan, BatchResult, Chunk, arun_batches, run_batches
+from hubwise.errors import NotFoundError, ResponseDecodeError
 
 __all__ = [
     "AsyncEmailSubscriptions",
@@ -38,7 +38,12 @@ type LegalBasis = Literal[
 
 _BATCH_SIZE = 100
 _CHANNEL = "EMAIL"
-_NEVER_SEEN = "OBJECT_NOT_FOUND"
+_NOT_FOUND = "OBJECT_NOT_FOUND"
+_CONFLICT = "Several different changes are about this email and this subscription type: none was sent"
+
+type ChangePlans = tuple[
+    list[BatchPlan[_Status, SubscriptionStatus, SubscriptionChange]], list[BatchFailure[SubscriptionChange]]
+]
 
 
 class SubscriptionTranslation(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
@@ -221,7 +226,7 @@ class _Subscriber(Wire):
 _decode_types = decoder(Batch[_Type])
 _decode_statuses = decoder(Batch[_Status])
 _decode_wide_statuses = decoder(Batch[_WideStatus])
-_decode_subscribers = decoder(Batch[_Subscriber])
+_read_subscribers = decoder(Batch[_Subscriber])
 
 
 def _read_types(content: bytes) -> list[SubscriptionType]:
@@ -242,15 +247,6 @@ def _read_changes(content: bytes) -> Batch[_Status]:
     return batch
 
 
-def _read_subscribers(content: bytes) -> Batch[_Subscriber]:
-    """Read subscribers. HubSpot reports as errors the people who never made a choice."""
-    batch = _decode_subscribers(content)
-    unseen = [error for error in batch.errors if error.category == _NEVER_SEEN]
-    batch.results += [_Subscriber(subscriber_id_string=email) for error in unseen for email in _emails(error)]
-    batch.errors = [error for error in batch.errors if error.category != _NEVER_SEEN]
-    return batch
-
-
 class EmailSubscriptionOperations:
     """Builds subscription operations. Shared by both clients, performs no I/O."""
 
@@ -265,7 +261,12 @@ class EmailSubscriptionOperations:
 
     def get(self, email: str, brand_id: str | None) -> Operation[Subscriber]:
         def read(content: bytes) -> Subscriber:
-            return Subscriber(email, _statuses(_decode_statuses(content).results))
+            batch = _decode_statuses(content)
+            if not batch.results and any(error.category == _NOT_FOUND for error in batch.errors):
+                # HubSpot answers 200 with an error when it has no choice for this email.
+                message = f"HubSpot has no subscription choice for {email}"
+                raise NotFoundError(message, status_code=200, category=_NOT_FOUND, body=decode_json(content))
+            return Subscriber(email, _statuses(batch.results))
 
         return Operation(Request(method="GET", path=self._of(email), params=_channel(brand_id)), read)
 
@@ -278,9 +279,7 @@ class EmailSubscriptionOperations:
         path = self._of(change.email)
         return Operation(Request(method="POST", path=path, json=change.to_wire(), idempotent=True), _read_change)
 
-    def update_many(
-        self, changes: Iterable[SubscriptionChange]
-    ) -> Iterable[BatchPlan[_Status, SubscriptionStatus, SubscriptionChange]]:
+    def update_many(self, changes: Iterable[SubscriptionChange]) -> ChangePlans:
         def build(group: tuple[SubscriptionChange, ...]) -> Chunk[_Status, SubscriptionStatus, SubscriptionChange]:
             changes = {_key(change): change for change in group}
 
@@ -305,9 +304,16 @@ class EmailSubscriptionOperations:
                 input_of=lambda status: changes.get((_normalize(status.email), status.subscription_id)),
             )
 
-        # HubSpot rejects both changes when two of them are about the same choice. The last one wins.
-        latest = {_key(change): change for change in changes}
-        return [BatchPlan(inputs=latest.values(), size=_BATCH_SIZE, build=build)]
+        # HubSpot rejects both changes when two of them are about the same choice. Identical ones are sent once,
+        # different ones not at all: only the caller knows which one is right.
+        groups: dict[tuple[str, str], list[SubscriptionChange]] = {}
+        for change in changes:
+            groups.setdefault(_key(change), []).append(change)
+        unique = [group[0] for group in groups.values() if _same(group)]
+        conflicts = [
+            BatchFailure(message=_CONFLICT, inputs=tuple(group)) for group in groups.values() if not _same(group)
+        ]
+        return [BatchPlan(inputs=unique, size=_BATCH_SIZE, build=build)], conflicts
 
     def opt_out_status(self, email: str, brand_id: str | None) -> Operation[OptOutStatus]:
         def read(content: bytes) -> OptOutStatus:
@@ -319,10 +325,7 @@ class EmailSubscriptionOperations:
     def opt_out_status_many(
         self, emails: Iterable[str], brand_id: str | None
     ) -> Iterable[BatchPlan[_Subscriber, OptOutStatus, str]]:
-        # HubSpot leaves out the people it never heard of. They did not opt out.
-        return self._for_each(
-            emails, "unsubscribe-all/read", _channel(brand_id), _Subscriber.opt_out_status, absent=OptOutStatus
-        )
+        return self._for_each(emails, "unsubscribe-all/read", _channel(brand_id), _Subscriber.opt_out_status)
 
     def unsubscribe_from_all(self, email: str, brand_id: str | None) -> Operation[Subscriber]:
         def read(content: bytes) -> Subscriber:
@@ -343,18 +346,13 @@ class EmailSubscriptionOperations:
         route: str,
         params: Mapping[str, str],
         convert: Callable[[_Subscriber, str], T],
-        absent: Callable[[str], T] | None = None,
     ) -> Iterable[BatchPlan[_Subscriber, T, str]]:
         def build(group: tuple[str, ...]) -> Chunk[_Subscriber, T, str]:
             inputs = {_normalize(email): email for email in group}
 
             def succeeded(batch: Batch[_Subscriber]) -> list[T]:
                 answers = {_normalize(answer.subscriber_id_string): answer for answer in batch.results}
-                found = [convert(answers[key], email) for key, email in inputs.items() if key in answers]
-                if absent is None:
-                    return found
-                known = answers.keys() | {_normalize(email) for error in batch.errors for email in _emails(error)}
-                return found + [absent(email) for key, email in inputs.items() if key not in known]
+                return [convert(answers[key], email) for key, email in inputs.items() if key in answers]
 
             path = f"{self._statuses}/batch/{route}"
             request = Request(method="POST", path=path, params=params, json={"inputs": group}, idempotent=True)
@@ -388,7 +386,7 @@ class EmailSubscriptions:
         return self._transport.execute(self._ops.types(brand_id))
 
     def get(self, email: str, *, brand_id: str | None = None) -> Subscriber:
-        """Fetch the choices of someone. There are none if HubSpot never recorded any."""
+        """Fetch the choices of someone. Raise :class:`NotFoundError` if HubSpot never recorded any."""
         return self._transport.execute(self._ops.get(email, brand_id))
 
     def get_many(self, emails: Iterable[str], *, brand_id: str | None = None) -> BatchResult[Subscriber, str]:
@@ -403,11 +401,12 @@ class EmailSubscriptions:
         return self._transport.execute(self._ops.update(change))
 
     def update_many(self, changes: Iterable[SubscriptionChange]) -> BatchResult[SubscriptionStatus, SubscriptionChange]:
-        """Record many choices. If several are about the same email and the same type, only the last one is sent.
+        """Record many choices. Different changes about the same email and type fail, without being sent.
 
         Subscribing someone who opted out of all emails cancels this opt-out. HubSpot does not refuse it.
         """
-        return run_batches(self._transport, self._ops.update_many(changes))
+        plans, conflicts = self._ops.update_many(changes)
+        return _with(conflicts, run_batches(self._transport, plans))
 
     def opt_out_status(self, email: str, *, brand_id: str | None = None) -> OptOutStatus:
         """Tell whether someone opted out of all emails."""
@@ -446,7 +445,7 @@ class AsyncEmailSubscriptions:
         return await self._transport.execute(self._ops.types(brand_id))
 
     async def get(self, email: str, *, brand_id: str | None = None) -> Subscriber:
-        """Fetch the choices of someone. There are none if HubSpot never recorded any."""
+        """Fetch the choices of someone. Raise :class:`NotFoundError` if HubSpot never recorded any."""
         return await self._transport.execute(self._ops.get(email, brand_id))
 
     async def get_many(self, emails: Iterable[str], *, brand_id: str | None = None) -> BatchResult[Subscriber, str]:
@@ -463,11 +462,12 @@ class AsyncEmailSubscriptions:
     async def update_many(
         self, changes: Iterable[SubscriptionChange]
     ) -> BatchResult[SubscriptionStatus, SubscriptionChange]:
-        """Record many choices. If several are about the same email and the same type, only the last one is sent.
+        """Record many choices. Different changes about the same email and type fail, without being sent.
 
         Subscribing someone who opted out of all emails cancels this opt-out. HubSpot does not refuse it.
         """
-        return await arun_batches(self._transport, self._ops.update_many(changes), self._max_concurrency)
+        plans, conflicts = self._ops.update_many(changes)
+        return _with(conflicts, await arun_batches(self._transport, plans, self._max_concurrency))
 
     async def opt_out_status(self, email: str, *, brand_id: str | None = None) -> OptOutStatus:
         """Tell whether someone opted out of all emails."""
@@ -502,6 +502,15 @@ def _opt_outs(items: Iterable[_WideStatus]) -> tuple[OptOut, ...]:
         for item in items
         if item.status == "UNSUBSCRIBED"
     )
+
+
+def _same(group: list[SubscriptionChange]) -> bool:
+    return all(change.to_wire() == group[0].to_wire() for change in group)
+
+
+def _with[T, I](failures: list[BatchFailure[I]], result: BatchResult[T, I]) -> BatchResult[T, I]:
+    result.failed[:0] = failures
+    return result
 
 
 def _key(change: SubscriptionChange) -> tuple[str, str]:
