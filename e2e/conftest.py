@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from hubwise import Client, Company, Contact, CrmObject, Deal, HubwiseError
+from hubwise import Client, Company, Contact, CrmObject, Deal, HubwiseError, Ticket
 
 type Retry = Callable[[Callable[[], bool]], None]
 
@@ -54,7 +54,7 @@ class Trash:
         self._callbacks.append(callback)
 
     def empty(self) -> None:
-        for model in (Contact, Company, Deal):
+        for model in (Contact, Company, Deal, Ticket):
             ids = [obj.id for obj in self._objects if obj.object_type == model.object_type and obj.id]
             if ids:
                 self._hs.objects(model).archive_many(ids)

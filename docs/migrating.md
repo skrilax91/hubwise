@@ -27,6 +27,9 @@ With `contacts = hs.objects(Contact)`:
 | `crm.contacts.batch_api.create(...)` | `contacts.create_many(...)` |
 | `crm.associations.v4.basic_api.create_default(...)` | `associations.create(...)` |
 | `crm.associations.v4.basic_api.get_page(...)` | `associations.list(...)` |
+| `crm.associations.v4.batch_api.create(...)` | `associations.create_many(...)` |
+| `crm.associations.v4.batch_api.get_page(...)` | `associations.list_many(...)` |
+| `crm.associations.v4.batch_api.archive(...)` | `associations.delete_many(...)` |
 | `crm.properties.core_api.get_all(type)` | `properties.list(type)` |
 | `crm.pipelines.pipelines_api.get_all(type)` | `pipelines.list(type)` |
 | `crm.owners.owners_api.get_page()`, `crm.owners.get_all()` | `owners.list()` |

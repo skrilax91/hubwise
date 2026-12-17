@@ -33,7 +33,7 @@ Tests run in memory: you need neither a HubSpot account nor a token.
 
 The tests in `e2e/` check our assumptions on a real account. They are optional, and **create and delete data: never use an account you care about**.
 
-1. In a HubSpot test account, create a service key under Development > Keys > Service keys, with the read and write scopes of contacts, companies, deals and custom objects, for both `crm.objects` and `crm.schemas`, plus `crm.objects.owners.read`, `crm.lists.read`, `crm.lists.write`, `files`, `crm.import` and `crm.export`. HubSpot allows 30 exports a day, and each run makes two.
+1. In a HubSpot test account, create a service key under Development > Keys > Service keys, with the read and write scopes of contacts, companies, deals and custom objects, for both `crm.objects` and `crm.schemas`, plus `tickets`, `crm.objects.owners.read`, `crm.lists.read`, `crm.lists.write`, `files`, `crm.import` and `crm.export`. HubSpot allows 30 exports a day, and each run makes two.
 2. Put the key and the account ID in a `.env` file, which Git ignores:
 
    ```sh

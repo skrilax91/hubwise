@@ -7,6 +7,7 @@ import msgspec
 
 __all__ = [
     "AssociatedObject",
+    "AssociatedObjects",
     "AssociationSpec",
     "Batch",
     "ItemError",
@@ -14,6 +15,7 @@ __all__ = [
     "ListMember",
     "ListSearch",
     "ListUpdate",
+    "ObjectId",
     "Page",
     "Record",
     "SignedUrl",
@@ -56,6 +58,7 @@ class Page[T](Wire):
 class ItemError(Wire):
     message: str = "unknown error"
     category: str | None = None
+    sub_category: str | None = None
     id: str | None = None
     context: dict[str, Any] = {}
 
@@ -74,6 +77,16 @@ class AssociationSpec(Wire):
 class AssociatedObject(Wire):
     to_object_id: str | int
     association_types: list[AssociationSpec] = []
+
+
+class ObjectId(Wire):
+    id: str
+
+
+class AssociatedObjects(Wire):
+    source: ObjectId = msgspec.field(name="from")
+    to: list[AssociatedObject] = []
+    paging: Paging | None = None
 
 
 class ListEnvelope[T](Wire):

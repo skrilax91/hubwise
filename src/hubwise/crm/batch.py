@@ -66,19 +66,22 @@ class BatchResult[T, I]:
 class Chunk[W, T, I]:
     """One request of a batch call, and how to interpret its response.
 
-    ``echoes`` tells that ``succeeded`` gives the inputs themselves, so a missing one can be noticed.
+    ``input_of`` gives the input of a success, so that an input without an answer can be noticed.
     """
 
     inputs: tuple[I, ...]
     operation: Operation[Batch[W]]
     succeeded: Callable[[Batch[W]], Iterable[T]]
     locate: Callable[[ItemError], Iterable[I]]
-    echoes: bool = False
+    input_of: Callable[[T], I] | None = None
 
     def resolve(self, batch: Batch[W]) -> BatchResult[T, I]:
         succeeded = list(self.succeeded(batch))
         located = [tuple(self.locate(error)) for error in batch.errors]
-        missing = self._missing(succeeded, located) if self.echoes else ()
+        missing: tuple[I, ...] = ()
+        if self.input_of is not None:
+            answered = {id(item) for item in chain(map(self.input_of, succeeded), *located)}
+            missing = tuple(item for item in self.inputs if id(item) not in answered)
         if located == [()]:
             # HubSpot often omits the IDs. A lone error can only be about the inputs that did not succeed.
             located, missing = [missing], ()
@@ -89,10 +92,6 @@ class Chunk[W, T, I]:
         if missing:
             failed.append(BatchFailure(message=_UNANSWERED, inputs=missing, unanswered=True))
         return BatchResult(succeeded, failed)
-
-    def _missing(self, succeeded: Iterable[object], located: Iterable[tuple[I, ...]]) -> tuple[I, ...]:
-        answered = {id(item) for item in chain(succeeded, *located)}
-        return tuple(item for item in self.inputs if id(item) not in answered)
 
     def reject(self, error: APIError) -> BatchResult[T, I]:
         return BatchResult([], [_failure(self.inputs, error)])

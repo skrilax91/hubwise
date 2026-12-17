@@ -7,7 +7,7 @@ from typing import Any
 
 from hubwise._core.operation import Operation, Request, decoder, discard, segment
 from hubwise._core.transport import AsyncTransport, SyncTransport
-from hubwise._core.wire import AssociatedObject, AssociationSpec, Batch, ItemError, Page
+from hubwise._core.wire import AssociatedObject, AssociatedObjects, AssociationSpec, Batch, ItemError, ObjectId, Page
 from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, run_batches
 from hubwise.models.base import CrmObject, ObjectRef, ObjectType, type_name
 
@@ -15,11 +15,16 @@ __all__ = ["Association", "AssociationType", "Associations", "AsyncAssociations"
 
 type Target = CrmObject | ObjectRef
 type Pair = tuple[Target, Target]
+type Links[S] = tuple[S, Sequence[Association]]
 
 _PAGE_SIZE = 500
 _LABELED_BATCH_SIZE = 2_000
 # HubSpot documents no maximum for unlabeled batches, so stay at the usual size of its batch endpoints.
 _DEFAULT_BATCH_SIZE = 100
+_READ_BATCH_SIZE = 1_000
+# HubSpot documents 2,000, but refuses more than 100.
+_DELETE_BATCH_SIZE = 100
+_NO_LINK = "crm.associations.NO_ASSOCIATIONS_FOUND"
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +50,7 @@ class Association:
 _decode_page = decoder(Page[AssociatedObject])
 _decode_labels = decoder(Page[AssociationSpec])
 _decode_batch = decoder(Batch[dict[str, Any]])
+_decode_links = decoder(Batch[AssociatedObjects])
 
 
 class AssociationOperations:
@@ -79,19 +85,76 @@ class AssociationOperations:
 
         return Operation(Request(method="GET", path=path, bucket="associations"), decode)
 
+    def list_many[S: Target](
+        self, sources: Iterable[S], to: ObjectType
+    ) -> Iterable[BatchPlan[AssociatedObjects, Links[S], S]]:
+        routes: defaultdict[str, dict[str, S]] = defaultdict(dict)
+        for source in sources:
+            ref = _ref(source)
+            routes[ref.object_type].setdefault(ref.id, source)
+
+        def build(group: tuple[S, ...]) -> Chunk[AssociatedObjects, Links[S], S]:
+            by_id = {_ref(source).id: source for source in group}
+            path = f"{self._associations}/{segment(_ref(group[0]).object_type)}/{segment(type_name(to))}/batch/read"
+            body = {"inputs": [{"id": id} for id in by_id]}
+            request = Request(method="POST", path=path, json=body, bucket="associations", idempotent=True)
+
+            def succeeded(batch: Batch[AssociatedObjects]) -> Iterator[Links[S]]:
+                for item in batch.results:
+                    if item.source.id in by_id:
+                        yield by_id[item.source.id], tuple(_association(link, to) for link in item.to)
+
+            return Chunk(
+                inputs=group,
+                operation=Operation(request, _read_links),
+                succeeded=succeeded,
+                locate=lambda error: [by_id[id] for id in _error_ids(error) if id in by_id],
+                input_of=lambda links: links[0],
+            )
+
+        return [BatchPlan(inputs=route.values(), size=_READ_BATCH_SIZE, build=build) for route in routes.values()]
+
+    def delete_many(self, pairs: Iterable[Pair]) -> Iterable[BatchPlan[dict[str, Any], Pair, Pair]]:
+        def build(group: tuple[Pair, ...]) -> Chunk[dict[str, Any], Pair, Pair]:
+            ids = [(_ref(source).id, _ref(target).id) for source, target in group]
+            body = {"inputs": [{"from": {"id": source}, "to": [{"id": target}]} for source, target in ids]}
+            request = Request(
+                method="POST",
+                path=_route(self._associations, group[0], "archive"),
+                json=body,
+                bucket="associations",
+                idempotent=True,
+            )
+
+            def locate(error: ItemError) -> list[Pair]:
+                wrong = set(_error_ids(error))
+                return [pair for pair, pair_ids in zip(group, ids, strict=True) if not wrong.isdisjoint(pair_ids)]
+
+            def succeeded(batch: Batch[dict[str, Any]]) -> list[Pair]:
+                # HubSpot only tells what failed.
+                located = [locate(error) for error in batch.errors]
+                failed = {id(pair) for pairs in located for pair in pairs}
+                return [pair for pair in group if id(pair) not in failed] if all(located) else []
+
+            return Chunk(
+                inputs=group,
+                operation=Operation(request, lambda content: _decode_batch(content) if content else Batch()),
+                succeeded=succeeded,
+                locate=locate,
+                input_of=lambda pair: pair,
+            )
+
+        return [BatchPlan(inputs=route, size=_DELETE_BATCH_SIZE, build=build) for route in _by_route(pairs)]
+
     def create_many(
         self, pairs: Iterable[Pair], types: Sequence[AssociationType]
     ) -> Iterable[BatchPlan[dict[str, Any], Pair, Pair]]:
-        routes: defaultdict[tuple[str, str], list[Pair]] = defaultdict(list)
-        for source, target in pairs:
-            routes[_ref(source).object_type, _ref(target).object_type].append((source, target))
         size = _LABELED_BATCH_SIZE if types else _DEFAULT_BATCH_SIZE
         action = "create" if types else "associate/default"
         wire_types = {"types": [type_.to_wire() for type_ in types]} if types else {}
 
         def build(group: tuple[Pair, ...]) -> Chunk[dict[str, Any], Pair, Pair]:
-            source_type, target_type = (_ref(target).object_type for target in group[0])
-            path = f"{self._associations}/{segment(source_type)}/{segment(target_type)}/batch/{action}"
+            path = _route(self._associations, group[0], action)
             by_ids = {(_ref(source).id, _ref(target).id): (source, target) for source, target in group}
             inputs = [{"from": {"id": source}, "to": {"id": target}, **wire_types} for source, target in by_ids]
             request = Request(method="POST", path=path, json={"inputs": inputs}, bucket="associations", idempotent=True)
@@ -101,10 +164,10 @@ class AssociationOperations:
                 operation=Operation(request, _decode_batch),
                 succeeded=tracker.succeeded,
                 locate=tracker.locate,
-                echoes=True,
+                input_of=lambda pair: pair,
             )
 
-        return [BatchPlan(inputs=route, size=size, build=build) for route in routes.values()]
+        return [BatchPlan(inputs=route, size=size, build=build) for route in _by_route(pairs)]
 
 
 class _PairTracker:
@@ -141,6 +204,13 @@ class Associations:
             if after is None:
                 return
 
+    def list_many[S: Target](self, sources: Iterable[S], to: ObjectType) -> BatchResult[Links[S], S]:
+        """Fetch the records of type ``to`` linked to each source, in batches.
+
+        ``succeeded`` holds pairs of a source and its links, which are empty when there is none.
+        """
+        return run_batches(self._transport, self._ops.list_many(sources, to))
+
     def create(self, source: Target, target: Target, *, types: Sequence[AssociationType] = ()) -> None:
         """Link two records, with the default link type unless ``types`` is given."""
         self._transport.execute(self._ops.create(source, target, types))
@@ -152,6 +222,10 @@ class Associations:
     def create_many(self, pairs: Iterable[Pair], *, types: Sequence[AssociationType] = ()) -> BatchResult[Pair, Pair]:
         """Link many pairs of records in batches. Object types can be mixed."""
         return run_batches(self._transport, self._ops.create_many(pairs, types))
+
+    def delete_many(self, pairs: Iterable[Pair]) -> BatchResult[Pair, Pair]:
+        """Remove every link between the two records of each pair, in batches. Object types can be mixed."""
+        return run_batches(self._transport, self._ops.delete_many(pairs))
 
     def types(self, source: ObjectType, to: ObjectType) -> Sequence[AssociationType]:
         """List the link types available between two object types."""
@@ -177,6 +251,13 @@ class AsyncAssociations:
             if after is None:
                 return
 
+    async def list_many[S: Target](self, sources: Iterable[S], to: ObjectType) -> BatchResult[Links[S], S]:
+        """Fetch the records of type ``to`` linked to each source, in concurrent batches.
+
+        ``succeeded`` holds pairs of a source and its links, which are empty when there is none.
+        """
+        return await arun_batches(self._transport, self._ops.list_many(sources, to), self._max_concurrency)
+
     async def create(self, source: Target, target: Target, *, types: Sequence[AssociationType] = ()) -> None:
         """Link two records, with the default link type unless ``types`` is given."""
         await self._transport.execute(self._ops.create(source, target, types))
@@ -191,6 +272,10 @@ class AsyncAssociations:
         """Link many pairs of records in concurrent batches. Object types can be mixed."""
         return await arun_batches(self._transport, self._ops.create_many(pairs, types), self._max_concurrency)
 
+    async def delete_many(self, pairs: Iterable[Pair]) -> BatchResult[Pair, Pair]:
+        """Remove every link between the two records of each pair, in concurrent batches. Object types can be mixed."""
+        return await arun_batches(self._transport, self._ops.delete_many(pairs), self._max_concurrency)
+
     async def types(self, source: ObjectType, to: ObjectType) -> Sequence[AssociationType]:
         """List the link types available between two object types."""
         return await self._transport.execute(self._ops.types(source, to))
@@ -198,6 +283,43 @@ class AsyncAssociations:
 
 def _ref(target: Target) -> ObjectRef:
     return target if isinstance(target, ObjectRef) else target.ref
+
+
+def _by_route(pairs: Iterable[Pair]) -> Iterable[list[Pair]]:
+    """Group pairs by object types, as a request only takes one type on each side."""
+    routes: defaultdict[tuple[str, str], list[Pair]] = defaultdict(list)
+    for source, target in pairs:
+        routes[_ref(source).object_type, _ref(target).object_type].append((source, target))
+    return routes.values()
+
+
+def _route(base: str, pair: Pair, action: str) -> str:
+    source_type, target_type = (_ref(target).object_type for target in pair)
+    return f"{base}/{segment(source_type)}/{segment(target_type)}/batch/{action}"
+
+
+def _read_links(content: bytes) -> Batch[AssociatedObjects]:
+    """Decode links. For HubSpot, a record without any is an error."""
+    batch = _decode_links(content)
+    links: list[AssociatedObjects] = []
+    errors: list[ItemError] = []
+    for item in batch.results:
+        if item.paging and item.paging.next:
+            # Never seen, even with 6,000 links. Better to fail than to leave some out.
+            message = "HubSpot did not return all the links of this record: use list instead"
+            errors.append(ItemError(message=message, context={"fromObjectId": [item.source.id]}))
+        else:
+            links.append(item)
+    for error in batch.errors:
+        if error.sub_category == _NO_LINK:
+            links += [AssociatedObjects(source=ObjectId(id=id)) for id in _error_ids(error)]
+        else:
+            errors.append(error)
+    return Batch(results=links, errors=errors)
+
+
+def _error_ids(error: ItemError) -> list[str]:
+    return _as_strings(error.context.get("fromObjectId")) or _as_strings(error.context.get("id"))
 
 
 def _ref_path(target: Target) -> str:
