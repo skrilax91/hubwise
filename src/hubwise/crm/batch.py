@@ -73,7 +73,7 @@ class Chunk[W, T, I]:
     operation: Operation[Batch[W]]
     succeeded: Callable[[Batch[W]], Iterable[T]]
     locate: Callable[[ItemError], Iterable[I]]
-    input_of: Callable[[T], I] | None = None
+    input_of: Callable[[T], I | None] | None = None
 
     def resolve(self, batch: Batch[W]) -> BatchResult[T, I]:
         succeeded = list(self.succeeded(batch))

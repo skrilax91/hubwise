@@ -11,7 +11,7 @@ Every batch method takes any number of inputs and splits them into requests.
 | `upsert_many(objects, key=Contact.email)` | objects to create or update, matched on a unique property |
 | `archive_many(objects_or_ids)` | objects or IDs |
 
-`hs.associations` has its own: [`create_many`, `list_many` and `delete_many`](associations.md#many-links).
+`hs.associations` has its own: [`create_many`, `list_many` and `delete_many`](associations.md#many-links). So does [`hs.email.subscriptions`](email-subscriptions.md).
 
 ## Handle failures
 

@@ -38,6 +38,7 @@ from hubwise.crm import (
     Properties,
     Schemas,
 )
+from hubwise.email import AsyncEmailSubscriptions, EmailSubscriptions
 from hubwise.files import AsyncFiles, Files
 
 from .conftest import FakeHubSpot, record, reply
@@ -65,6 +66,7 @@ def echo(request: httpx.Request) -> httpx.Response:
         (Files, AsyncFiles),
         (Imports, AsyncImports),
         (Exports, AsyncExports),
+        (EmailSubscriptions, AsyncEmailSubscriptions),
         (Owners, AsyncOwners),
         (Pipelines, AsyncPipelines),
         (Properties, AsyncProperties),
