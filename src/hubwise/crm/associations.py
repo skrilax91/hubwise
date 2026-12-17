@@ -47,6 +47,9 @@ class Association:
     types: tuple[AssociationType, ...]
 
 
+# A record to link to, with the default type unless it is an Association that has types.
+type Link = Target | Association
+
 _decode_page = decoder(Page[AssociatedObject])
 _decode_labels = decoder(Page[AssociationSpec])
 _decode_batch = decoder(Batch[dict[str, Any]])
@@ -170,6 +173,42 @@ class AssociationOperations:
         return [BatchPlan(inputs=route, size=size, build=build) for route in _by_route(pairs)]
 
 
+class DefaultLinkTypes:
+    """The unlabeled link types, looked up once per pair of object types.
+
+    HubSpot ignores the links of a new record when they have no type, without any error.
+    """
+
+    def __init__(self, api_version: str) -> None:
+        self._ops = AssociationOperations(api_version)
+        self._known: dict[tuple[str, str], AssociationType] = {}
+
+    def missing(self, source: str, links: Iterable[Link]) -> list[Operation[None]]:
+        """Return the operations to run before ``to_wire`` can describe ``links``."""
+        targets = dict.fromkeys(_link(link).to.object_type for link in links if not _link(link).types)
+        return [self._lookup(source, to) for to in targets if (source, to) not in self._known]
+
+    def to_wire(self, source: str, links: Iterable[Link]) -> list[dict[str, Any]]:
+        return [
+            {
+                "to": {"id": link.to.id},
+                "types": [type_.to_wire() for type_ in link.types or (self._known[source, link.to.object_type],)],
+            }
+            for link in map(_link, links)
+        ]
+
+    def _lookup(self, source: str, to: str) -> Operation[None]:
+        operation = self._ops.types(source, to)
+
+        def remember(content: bytes) -> None:
+            default = next((type_ for type_ in operation.decode(content) if type_.label is None), None)
+            if default is None:
+                raise ValueError(f"there is no default link from {source} to {to}: choose a type with Association")
+            self._known[source, to] = default
+
+        return Operation(operation.request, remember)
+
+
 class _PairTracker:
     """Links the results and errors of a batch response to the pairs that were sent."""
 
@@ -283,6 +322,10 @@ class AsyncAssociations:
 
 def _ref(target: Target) -> ObjectRef:
     return target if isinstance(target, ObjectRef) else target.ref
+
+
+def _link(link: Link) -> Association:
+    return link if isinstance(link, Association) else Association(_ref(link), ())
 
 
 def _by_route(pairs: Iterable[Pair]) -> Iterable[list[Pair]]:
