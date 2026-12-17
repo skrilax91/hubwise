@@ -13,7 +13,7 @@ from hubwise.crm.associations import DefaultLinkTypes, Link
 from hubwise.crm.batch import BatchPlan, BatchResult, Chunk, arun_batches, rejected, run_batches
 from hubwise.crm.search import MAX_PAGE_SIZE, SearchCursor, SearchPlan
 from hubwise.errors import APIError
-from hubwise.models.base import CrmObject, Prop, PropertyVersion, encode_changes, property_names
+from hubwise.models.base import CrmObject, ObjectRef, Prop, PropertyVersion, encode_changes, property_names
 from hubwise.models.filters import Filter, Sort
 
 __all__ = ["AsyncObjects", "Objects"]
@@ -91,6 +91,15 @@ class ObjectOperations[M: CrmObject]:
 
     def archive(self, target: M | str) -> Operation[None]:
         return Operation(Request(method="DELETE", path=self._record_path(_id(target))), discard)
+
+    def merge(self, duplicate: M | str, into: M | str) -> Operation[ObjectRef]:
+        body = {"primaryObjectId": _id(into), "objectIdToMerge": _id(duplicate)}
+
+        def decode(content: bytes) -> ObjectRef:
+            # The other values are not reliable yet: the email can be that of the duplicate.
+            return ObjectRef(self.model.object_type, _decode_record(content).id)
+
+        return Operation(Request(method="POST", path=f"{self._path}/merge", json=body), decode)
 
     def get_many(self, ids: Iterable[str], key: Key | None, archived: bool) -> Iterable[BatchPlan[Record, M, str]]:
         _check_key(key, archived)
@@ -329,6 +338,14 @@ class Objects[M: CrmObject]:
         """Move a record to the recycle bin."""
         self._transport.execute(self._ops.archive(target))
 
+    def merge(self, duplicate: M | str, *, into: M | str) -> ObjectRef:
+        """Merge ``duplicate`` into another record. This cannot be undone.
+
+        Return a reference to the result, whose ID can differ from both. HubSpot keeps the values of
+        ``into``, completed by those of ``duplicate``.
+        """
+        return self._transport.execute(self._ops.merge(duplicate, into))
+
     def get_many(self, ids: Iterable[str], *, key: Key | None = None, archived: bool = False) -> BatchResult[M, str]:
         """Fetch records by ID, or by the value of a unique property given as ``key``.
 
@@ -474,6 +491,14 @@ class AsyncObjects[M: CrmObject]:
     async def archive(self, target: M | str) -> None:
         """Move a record to the recycle bin."""
         await self._transport.execute(self._ops.archive(target))
+
+    async def merge(self, duplicate: M | str, *, into: M | str) -> ObjectRef:
+        """Merge ``duplicate`` into another record. This cannot be undone.
+
+        Return a reference to the result, whose ID can differ from both. HubSpot keeps the values of
+        ``into``, completed by those of ``duplicate``.
+        """
+        return await self._transport.execute(self._ops.merge(duplicate, into))
 
     async def get_many(
         self, ids: Iterable[str], *, key: Key | None = None, archived: bool = False
