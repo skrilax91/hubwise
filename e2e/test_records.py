@@ -210,6 +210,56 @@ def test_tickets(hs: Client, trash: Trash, unique: str, eventually: Retry) -> No
     eventually(lambda: tickets.count(Ticket.subject == unique) == 1)
 
 
+def test_archived_records(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
+    companies = hs.objects(Company)
+    gone, kept = [trash.add(Company(name=unique)) for _ in range(2)]
+    companies.create_many([gone, kept]).raise_for_failures()
+    companies.archive(gone)
+    ids = [gone.ref.id, kept.ref.id]
+
+    stored = companies.get(ids[0], archived=True)
+    assert stored.archived
+    assert stored.archived_at
+    assert stored.name == unique
+
+    found = companies.get_many(ids, archived=True)
+    assert {company.id: company.archived for company in found.succeeded} == {ids[0]: True, ids[1]: False}
+
+    def listed() -> set[str | None]:
+        return {company.id for company in companies.list(archived=True) if company.archived}
+
+    eventually(lambda: ids[0] in listed())
+    assert ids[1] not in listed()
+
+
+def test_history(hs: Client, trash: Trash, unique: str) -> None:
+    contacts = hs.objects(Contact)
+    contact = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))
+    contacts.create(contact)
+    for name in ("Joan", None):
+        contact.firstname = name
+        contacts.update(contact)
+
+    result = contacts.history_many([contact, "1"], Contact.firstname)
+    assert [failure.inputs for failure in result.failed] == [("1",)]
+    [(id, listed)] = result.succeeded
+    assert id == contact.id
+    for versions in (contacts.history(contact, Contact.firstname), listed):
+        assert [version.value for version in versions] == [None, "Joan", "Jane"]
+        assert versions[0].changed_at > versions[-1].changed_at
+        assert versions[0].source == "INTEGRATION"
+    assert contacts.history(contact, "lastname") == ()
+
+
+def test_history_is_sent_for_full_batches(hs: Client, trash: Trash, unique: str) -> None:
+    created = [Contact(email=f"{unique}{i}@example.com") for i in range(60)]
+    trash.add(*created)
+    hs.objects(Contact).create_many(created).raise_for_failures()
+    result = hs.objects(Contact).history_many(created, Contact.email)
+    assert result.ok
+    assert {id: versions[0].value for id, versions in result.succeeded} == {c.id: c.email for c in created}
+
+
 def test_merge(hs: Client, trash: Trash, unique: str, eventually: Retry) -> None:
     contacts = hs.objects(Contact)
     jane = trash.add(Contact(email=f"{unique}@example.com", firstname="Jane"))

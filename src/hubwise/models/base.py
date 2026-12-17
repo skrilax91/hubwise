@@ -2,7 +2,7 @@
 
 import annotationlib
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, get_args, get_origin, overload, override
@@ -14,7 +14,7 @@ from hubwise.models.filters import Condition, Filter, Sort
 if TYPE_CHECKING:
     from hubwise._core.wire import Record
 
-__all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop"]
+__all__ = ["CrmObject", "ObjectRef", "ObjectType", "Prop", "PropertyVersion"]
 
 type ObjectType = type[CrmObject] | str
 
@@ -57,7 +57,9 @@ class Prop[T]:
     def __get__(self, instance: CrmObject | None, owner: type[CrmObject]) -> Self | T | None:
         if instance is None:
             return self
-        raw = instance[self.name]
+        return self._decode(instance[self.name], owner)
+
+    def _decode(self, raw: str | None, owner: type[CrmObject]) -> T | None:
         if not raw:
             return None
         try:
@@ -152,6 +154,31 @@ class Prop[T]:
         return Filter(((Condition(self.name, operator, value, high_value, values),),))
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PropertyVersion[T]:
+    """A value that a property had, from ``changed_at`` until the next version.
+
+    ``source`` tells what wrote it, such as ``CRM_UI`` or ``INTEGRATION``, and ``user_id`` who did, when
+    HubSpot knows. ``raw`` is the text stored by HubSpot.
+    """
+
+    raw: str | None
+    changed_at: datetime
+    source: str | None = None
+    source_id: str | None = None
+    source_label: str | None = None
+    user_id: int | None = None
+    _read: Callable[[str | None], T | None] = field(repr=False, compare=False)
+
+    @property
+    def value(self) -> T | None:
+        """The value, with the type of the property.
+
+        It is decoded when you read it, as old values may not match the current type.
+        """
+        return self._read(self.raw)
+
+
 class CrmObject:
     """Base class of CRM records.
 
@@ -171,6 +198,7 @@ class CrmObject:
     created_at: datetime | None
     updated_at: datetime | None
     archived: bool
+    archived_at: datetime | None
     _values: dict[str, str | None]
     _changes: dict[str, str | None]
 
@@ -206,6 +234,7 @@ class CrmObject:
         self.created_at = None
         self.updated_at = None
         self.archived = False
+        self.archived_at = None
         self._values = {}
         self._changes = {}
 
@@ -270,6 +299,7 @@ class CrmObject:
         self.created_at = record.created_at
         self.updated_at = record.updated_at
         self.archived = record.archived
+        self.archived_at = record.archived_at
         self._values.update(sent)
         self._values.update(record.properties)
         for name, value in sent.items():
@@ -278,7 +308,18 @@ class CrmObject:
 
 
 RESERVED = frozenset(
-    {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
+    {
+        "archived",
+        "archived_at",
+        "changes",
+        "created_at",
+        "id",
+        "object_type",
+        "properties",
+        "property_names",
+        "ref",
+        "updated_at",
+    }
 )
 
 

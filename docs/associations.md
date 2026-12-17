@@ -31,6 +31,32 @@ with Client("token") as hs:
 
 Type IDs depend on the direction: contact to company and company to contact have different ones.
 
+## Create a record with its links
+
+Pass `links` to create a record and associate it in the same request:
+
+```python
+from hubwise import Association, Client, Company, Contact, ObjectRef
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact)
+    acme = ObjectRef("companies", "123")
+    contacts.create(Contact(email="jane@example.com"), links=[acme])
+
+    # With a label
+    manager = next(type_ for type_ in hs.associations.types(Contact, Company) if type_.label == "Manager")
+    contacts.create(Contact(email="joe@example.com"), links=[Association(acme, (manager,))])
+
+    # In batches, with the links of each object
+    ann, bob = Contact(email="ann@example.com"), Contact(email="bob@example.com")
+    contacts.create_many([ann, bob], links={ann: [acme]}).raise_for_failures()
+```
+
+- A link is an object, an `ObjectRef`, or an `Association` to choose its types. The linked records must already exist.
+- If a link is invalid, the record is not created. **In `create_many`, HubSpot then rejects the whole request, up to 100 objects.** The others are not created either, so you can send them again. `failure.exception.errors` tells which record is not valid.
+- HubSpot needs the type of each link. For the default one, the client looks it up once for each pair of object types, then remembers it.
+- `upsert_many` has no `links`, because HubSpot ignores them. Use `hs.associations.create_many` afterwards.
+
 ## Many links
 
 ```python

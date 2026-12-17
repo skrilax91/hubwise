@@ -97,6 +97,11 @@ class Chunk[W, T, I]:
         return BatchResult([], [_failure(self.inputs, error)])
 
 
+def rejected[T, I](inputs: Iterable[I], error: APIError) -> BatchResult[T, I]:
+    """The result of a batch that failed before anything was sent."""
+    return BatchResult([], [_failure(tuple(inputs), error)])
+
+
 def _failure[I](inputs: tuple[I, ...], error: APIError) -> BatchFailure[I]:
     return BatchFailure(message=str(error), inputs=inputs, category=getattr(error, "category", None), exception=error)
 

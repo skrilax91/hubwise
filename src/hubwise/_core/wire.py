@@ -20,6 +20,7 @@ __all__ = [
     "Record",
     "SignedUrl",
     "TaskLocator",
+    "Version",
     "Wire",
 ]
 
@@ -28,12 +29,24 @@ class Wire(msgspec.Struct, rename="camel", kw_only=True):
     """Base of every response shape. Unknown fields are ignored."""
 
 
+class Version(Wire):
+    timestamp: datetime
+    value: str | None = None
+    source_type: str | None = None
+    source_id: str | None = None
+    source_label: str | None = None
+    # Documented as a number, but some integrations report text.
+    updated_by_user_id: int | str | None = None
+
+
 class Record(Wire):
     id: str
     properties: dict[str, str | None] = {}
+    properties_with_history: dict[str, list[Version]] = {}
     created_at: datetime | None = None
     updated_at: datetime | None = None
     archived: bool = False
+    archived_at: datetime | None = None
     object_write_trace_id: str | None = None
 
 

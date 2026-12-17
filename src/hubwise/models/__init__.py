@@ -1,6 +1,6 @@
 """Typed models of CRM records."""
 
-from hubwise.models.base import CrmObject, ObjectRef, Prop
+from hubwise.models.base import CrmObject, ObjectRef, Prop, PropertyVersion
 from hubwise.models.filters import Filter, Sort
 from hubwise.models.schema import (
     ObjectSchema,
@@ -32,6 +32,7 @@ __all__ = [
     "PropertyDefinition",
     "PropertyGroup",
     "PropertyOption",
+    "PropertyVersion",
     "RecordList",
     "SchemaAssociation",
     "SchemaLabels",
