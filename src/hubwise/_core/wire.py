@@ -46,6 +46,7 @@ class Record(Wire):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     archived: bool = False
+    archived_at: datetime | None = None
     object_write_trace_id: str | None = None
 
 

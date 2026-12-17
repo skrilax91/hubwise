@@ -139,6 +139,31 @@ After a successful update, `changes` is empty again. After a failed one, it is u
 
 Values inside a list are not tracked: assign a new list instead of using `append`.
 
+## Archived records
+
+HubSpot keeps archived records in its recycle bin for 90 days. Read them with `archived=True`:
+
+```python
+from datetime import UTC, datetime, timedelta
+
+from hubwise import Client, Contact
+
+with Client("token") as hs:
+    contacts = hs.objects(Contact)
+    since = datetime.now(UTC) - timedelta(days=1)
+    for contact in contacts.list(archived=True):
+        if contact.archived_at and contact.archived_at >= since:
+            print(contact.id, "was archived")
+
+    contact = contacts.get("123", archived=True)
+    print(contact.archived, contact.archived_at)
+```
+
+- `list` gives **only** the archived records. HubSpot cannot filter or sort them by date, so read them all to find the recent ones. A record appears about 10 seconds after it was archived: if you look for new ones regularly, go back a few minutes before your last run.
+- `get` and `get_many` find **both** the archived records and the others: check `archived`. They take IDs only, not a `key`.
+- A merged record is not archived: it is not in `list(archived=True)`, and `get` returns the record it was merged into.
+- `search` never finds archived records.
+
 ## Undeclared properties
 
 Use the HubSpot name between brackets to read or write the raw text of any property:

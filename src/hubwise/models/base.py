@@ -198,6 +198,7 @@ class CrmObject:
     created_at: datetime | None
     updated_at: datetime | None
     archived: bool
+    archived_at: datetime | None
     _values: dict[str, str | None]
     _changes: dict[str, str | None]
 
@@ -233,6 +234,7 @@ class CrmObject:
         self.created_at = None
         self.updated_at = None
         self.archived = False
+        self.archived_at = None
         self._values = {}
         self._changes = {}
 
@@ -297,6 +299,7 @@ class CrmObject:
         self.created_at = record.created_at
         self.updated_at = record.updated_at
         self.archived = record.archived
+        self.archived_at = record.archived_at
         self._values.update(sent)
         self._values.update(record.properties)
         for name, value in sent.items():
@@ -305,7 +308,18 @@ class CrmObject:
 
 
 RESERVED = frozenset(
-    {"archived", "changes", "created_at", "id", "object_type", "properties", "property_names", "ref", "updated_at"}
+    {
+        "archived",
+        "archived_at",
+        "changes",
+        "created_at",
+        "id",
+        "object_type",
+        "properties",
+        "property_names",
+        "ref",
+        "updated_at",
+    }
 )
 
 

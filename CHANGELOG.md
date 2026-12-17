@@ -5,6 +5,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 ## Unreleased
 
 - `hs.associations.list_many` and `delete_many`: read and remove the links of many records in batches.
+- `create` and `create_many` take `links`: create records already associated with others, in the same request.
+- `get`, `list` and `get_many` take `archived=True` to read the records in the recycle bin, and `archived_at` tells when a record was archived.
 - `contacts.history("123", Contact.firstname)` and `history_many`: read every value that a property had, when it changed and what changed it.
 
 ## 0.9.0 (2026-12-17)

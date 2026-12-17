@@ -11,7 +11,7 @@ from hubwise._core.operation import Operation, Request, decode_json, upload
 from hubwise._core.transport import AsyncTransport, SyncTransport
 from hubwise._core.version import BASE_URL, DEFAULT_API_VERSION, check_version
 from hubwise.auth import AsyncTokenProvider, TokenProvider, async_token_provider, token_provider
-from hubwise.crm.associations import Associations, AsyncAssociations
+from hubwise.crm.associations import Associations, AsyncAssociations, DefaultLinkTypes
 from hubwise.crm.exports import AsyncExports, Exports
 from hubwise.crm.imports import AsyncImports, Imports
 from hubwise.crm.lists import AsyncLists, Lists
@@ -55,6 +55,7 @@ class Client:
             limiter=rate_limiter or InMemoryRateLimiter(),
             http_client=http_client,
         )
+        self._link_types = DefaultLinkTypes(api_version)
         self.associations = Associations(self._transport, api_version)
         self.properties = Properties(self._transport, api_version)
         self.pipelines = Pipelines(self._transport, api_version)
@@ -72,7 +73,7 @@ class Client:
 
         Reads request the properties of the model, unless you choose others with ``properties``.
         """
-        return Objects(self._transport, model, self.api_version, properties)
+        return Objects(self._transport, model, self.api_version, properties, self._link_types)
 
     def request(
         self,
@@ -137,6 +138,7 @@ class AsyncClient:
             limiter=rate_limiter or InMemoryRateLimiter(),
             http_client=http_client,
         )
+        self._link_types = DefaultLinkTypes(api_version)
         self.associations = AsyncAssociations(self._transport, api_version, max_concurrency)
         self.properties = AsyncProperties(self._transport, api_version, max_concurrency)
         self.pipelines = AsyncPipelines(self._transport, api_version)
@@ -154,7 +156,9 @@ class AsyncClient:
 
         Reads request the properties of the model, unless you choose others with ``properties``.
         """
-        return AsyncObjects(self._transport, model, self.api_version, properties, self._max_concurrency)
+        return AsyncObjects(
+            self._transport, model, self.api_version, properties, self._link_types, self._max_concurrency
+        )
 
     async def request(
         self,
