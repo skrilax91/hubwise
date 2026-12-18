@@ -45,7 +45,7 @@ A new page also goes in `website/sidebars.ts`. `npm run build` fails on broken l
 
 The tests in `e2e/` check our assumptions on a real account. They are optional, and **create and delete data: never use an account you care about**.
 
-1. In a HubSpot test account, create a service key under Development > Keys > Service keys, with the read and write scopes of contacts, companies, deals and custom objects, for both `crm.objects` and `crm.schemas`, plus `tickets`, `crm.objects.owners.read`, `crm.lists.read`, `crm.lists.write`, `files`, `crm.import`, `crm.export`, `communication_preferences.read`, `communication_preferences.write`, `communication_preferences.statuses.batch.read` and `communication_preferences.statuses.batch.write`, `settings.users.read`, `settings.users.write` and `settings.users.teams.read`. The last two need Marketing Hub Enterprise. HubSpot allows 30 exports a day, and each run makes two.
+1. In a HubSpot test account, create a service key under Development > Keys > Service keys, with the read and write scopes of contacts, companies, deals and custom objects, for both `crm.objects` and `crm.schemas`, plus `tickets`, `crm.objects.owners.read`, `crm.lists.read`, `crm.lists.write`, `files`, `crm.import`, `crm.export`, `settings.users.read`, `settings.users.write`, `settings.users.teams.read`, `communication_preferences.read`, `communication_preferences.write`, `communication_preferences.statuses.batch.read` and `communication_preferences.statuses.batch.write`. The last two need Marketing Hub Enterprise. The account also needs a role and a team, made in its settings. HubSpot allows 30 exports a day, and each run makes two.
 2. Put the key and the account ID in a `.env` file, which Git ignores:
 
    ```sh
@@ -64,6 +64,7 @@ The OAuth flow has its own check, as someone has to accept the installation in a
 ## Conventions
 
 - **Both clients, always.** A method added to `Client` or its resources must exist in the async version with the same parameters. A test checks it.
+- **The public API is recorded.** `tests/public_api.txt` lists every public name and signature, and a test compares it with the code. After an intended change, run `uv run python tests/test_public_api.py` and say it in the changelog. From 1.0, a line that is removed or changed is a breaking change: see [Versions and stability](docs/versioning.md).
 - **No hidden requests.** Reading an attribute never calls HubSpot.
 - **No silent failure.** If something was not saved, the caller must be able to tell.
 - **Everything is typed.** mypy runs in strict mode.
