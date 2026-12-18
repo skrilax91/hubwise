@@ -1,4 +1,5 @@
 ```python
+leads = hs.objects(Lead)
 result = leads.upsert_many(
     [
         Lead(email="jane@example.com", score=80),
