@@ -4,6 +4,10 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+- **`Import.metadata` and `ImportFailure.source` are no longer public.** Use `Import.counters`, `Import.list_id`, `ImportFailure.line` and `ImportFailure.row`, which give the same values.
+- `hs.email.subscriptions.types()` returns a `Sequence`, like the other methods that read a whole collection.
+- New page: [versions and stability](https://skrilax91.github.io/hubwise/docs/versioning), the rules that apply from 1.0.
+
 ## 0.11.0 (2026-12-18)
 
 - `hs.email.subscriptions`: read and record which emails people accept to receive, for one person or in batches, and opt them out of all emails. See the [guide](https://skrilax91.github.io/hubwise/docs/email-subscriptions).
