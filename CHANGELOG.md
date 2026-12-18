@@ -4,6 +4,8 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.12.0 (2026-12-18)
+
 - `hs.users`: list, invite, change and remove the users of the account, and read their roles and teams. See the [guide](https://skrilax91.github.io/hubwise/docs/users).
 - **`Import.metadata` and `ImportFailure.source` are no longer public.** Use `Import.counters`, `Import.list_id`, `ImportFailure.line` and `ImportFailure.row`, which give the same values.
 - `hs.email.subscriptions.types()` returns a `Sequence`, like the other methods that read a whole collection.
