@@ -1,0 +1,656 @@
+APIConnectionError: exception(APIError)
+APIError: exception(HubwiseError)
+APIStatusError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+APIStatusError: exception(APIError)
+Association.to: ObjectRef
+Association.types: tuple[AssociationType, ...]
+Association: class(object)
+AssociationType.category: str = ...
+AssociationType.label: str | None = ...
+AssociationType.to_wire(self) -> 'dict[str, Any]'
+AssociationType.type_id: int
+AssociationType: class(object)
+AsyncClient.__init__(self, token: 'str | None' = None, *, auth: 'AsyncTokenProvider | None' = None, api_version: 'str' = '2026-09', base_url: 'str' = 'https://api.hubapi.com', timeout: 'float' = 30.0, retry: 'RetryPolicy | None' = None, rate_limiter: 'AsyncRateLimiter | None' = None, http_client: 'httpx.AsyncClient | None' = None, max_concurrency: 'int' = 5) -> 'None'
+AsyncClient.api_version: str
+AsyncClient.associations.create(self, source: 'Target', target: 'Target', *, types: 'Sequence[AssociationType]' = ()) -> 'None'
+AsyncClient.associations.create_many(self, pairs: 'Iterable[Pair]', *, types: 'Sequence[AssociationType]' = ()) -> 'BatchResult[Pair, Pair]'
+AsyncClient.associations.delete(self, source: 'Target', target: 'Target') -> 'None'
+AsyncClient.associations.delete_many(self, pairs: 'Iterable[Pair]') -> 'BatchResult[Pair, Pair]'
+AsyncClient.associations.list(self, source: 'Target', to: 'ObjectType') -> 'AsyncIterator[Association]'
+AsyncClient.associations.list_many(self, sources: 'Iterable[S]', to: 'ObjectType') -> 'BatchResult[Links[S], S]'
+AsyncClient.associations.types(self, source: 'ObjectType', to: 'ObjectType') -> 'Sequence[AssociationType]'
+AsyncClient.associations: AsyncAssociations
+AsyncClient.close(self) -> 'None'
+AsyncClient.email.subscriptions.get(self, email: 'str', *, brand_id: 'str | None' = None) -> 'Subscriber'
+AsyncClient.email.subscriptions.get_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[Subscriber, str]'
+AsyncClient.email.subscriptions.opt_out_status(self, email: 'str', *, brand_id: 'str | None' = None) -> 'OptOutStatus'
+AsyncClient.email.subscriptions.opt_out_status_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[OptOutStatus, str]'
+AsyncClient.email.subscriptions.types(self, *, brand_id: 'str | None' = None) -> 'Sequence[SubscriptionType]'
+AsyncClient.email.subscriptions.unsubscribe_from_all(self, email: 'str', *, brand_id: 'str | None' = None) -> 'Subscriber'
+AsyncClient.email.subscriptions.unsubscribe_from_all_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[Subscriber, str]'
+AsyncClient.email.subscriptions.update(self, change: 'SubscriptionChange') -> 'SubscriptionStatus'
+AsyncClient.email.subscriptions.update_many(self, changes: 'Iterable[SubscriptionChange]') -> 'BatchResult[SubscriptionStatus, SubscriptionChange]'
+AsyncClient.email.subscriptions: AsyncEmailSubscriptions
+AsyncClient.email: AsyncEmail
+AsyncClient.exports.download(self, id: 'str') -> 'bytes'
+AsyncClient.exports.get(self, id: 'str') -> 'Export'
+AsyncClient.exports.run(self, object_type: 'ObjectType', *filters: 'Filter', on_update: 'Callable[[Export], object] | None' = None, timeout: 'float | None' = None, **options: 'Unpack[ExportOptions]') -> 'Export'
+AsyncClient.exports.signed_url(self, id: 'str') -> 'str'
+AsyncClient.exports.start(self, object_type: 'ObjectType', *filters: 'Filter', **options: 'Unpack[ExportOptions]') -> 'Export'
+AsyncClient.exports.wait(self, id: 'str', *, on_update: 'Callable[[Export], object] | None' = None, timeout: 'float | None' = None) -> 'Export'
+AsyncClient.exports: AsyncExports
+AsyncClient.files.create_folder(self, name: 'str', *, parent_id: 'str | None' = None) -> 'Folder'
+AsyncClient.files.delete(self, id: 'str') -> 'None'
+AsyncClient.files.delete_folder(self, id: 'str') -> 'None'
+AsyncClient.files.download(self, id: 'str') -> 'bytes'
+AsyncClient.files.get(self, id: 'str') -> 'File'
+AsyncClient.files.get_folder(self, id_or_path: 'str') -> 'Folder'
+AsyncClient.files.list(self, *, folder_id: 'str | None' = None, name: 'str | None' = None, path: 'str | None' = None, extension: 'str | None' = None) -> 'AsyncIterator[File]'
+AsyncClient.files.list_folders(self, *, parent_id: 'str | None' = None, name: 'str | None' = None) -> 'AsyncIterator[Folder]'
+AsyncClient.files.purge(self, id: 'str') -> 'None'
+AsyncClient.files.replace(self, id: 'str', source: 'FileSource') -> 'File'
+AsyncClient.files.signed_url(self, id: 'str', *, expires_in: 'int | None' = None) -> 'str'
+AsyncClient.files.update(self, id: 'str', **changes: 'Unpack[FileChanges]') -> 'File'
+AsyncClient.files.update_folder(self, id: 'str', **changes: 'Unpack[FolderChanges]') -> 'Folder'
+AsyncClient.files.upload(self, source: 'FileSource', **options: 'Unpack[UploadOptions]') -> 'File'
+AsyncClient.files.upload_from_url(self, url: 'str', *, timeout: 'float | None' = 300, **options: 'Unpack[UploadOptions]') -> 'File'
+AsyncClient.files: AsyncFiles
+AsyncClient.imports.cancel(self, id: 'str') -> 'None'
+AsyncClient.imports.failures(self, id: 'str') -> 'AsyncIterator[ImportFailure]'
+AsyncClient.imports.get(self, id: 'str') -> 'Import'
+AsyncClient.imports.list(self) -> 'AsyncIterator[Import]'
+AsyncClient.imports.run(self, *files: 'ImportFile', on_update: 'Callable[[Import], object] | None' = None, timeout: 'float | None' = None, **options: 'Unpack[ImportOptions]') -> 'Import'
+AsyncClient.imports.start(self, *files: 'ImportFile', **options: 'Unpack[ImportOptions]') -> 'Import'
+AsyncClient.imports.wait(self, id: 'str', *, on_update: 'Callable[[Import], object] | None' = None, timeout: 'float | None' = None) -> 'Import'
+AsyncClient.imports: AsyncImports
+AsyncClient.lists.add_members(self, id: 'str', records: 'Iterable[CrmObject | str]') -> 'BatchResult[str, str]'
+AsyncClient.lists.get(self, id: 'str') -> 'RecordList'
+AsyncClient.lists.get_by_name(self, object_type: 'ObjectType', name: 'str') -> 'RecordList'
+AsyncClient.lists.list(self, *, object_type: 'ObjectType | None' = None) -> 'AsyncIterator[RecordList]'
+AsyncClient.lists.members(self, id: 'str') -> 'AsyncIterator[str]'
+AsyncClient.lists.remove_members(self, id: 'str', records: 'Iterable[CrmObject | str]') -> 'BatchResult[str, str]'
+AsyncClient.lists: AsyncLists
+AsyncClient.objects().archive(self, target: 'M | str') -> 'None'
+AsyncClient.objects().archive_many(self, targets: 'Iterable[M | str]') -> 'BatchResult[str, str]'
+AsyncClient.objects().count(self, *filters: 'Filter', query: 'str | None' = None) -> 'int'
+AsyncClient.objects().create(self, obj: 'M', *, links: 'Sequence[Link]' = ()) -> 'M'
+AsyncClient.objects().create_many(self, objects: 'Iterable[M]', *, links: 'Mapping[M, Sequence[Link]]' = mappingproxy({})) -> 'BatchResult[M, M]'
+AsyncClient.objects().get(self, id: 'str', *, key: 'Key | None' = None, archived: 'bool' = False) -> 'M'
+AsyncClient.objects().get_many(self, ids: 'Iterable[str]', *, key: 'Key | None' = None, archived: 'bool' = False) -> 'BatchResult[M, str]'
+AsyncClient.objects().history(self, target: 'M | str', prop: 'Key') -> 'History[Any]'
+AsyncClient.objects().history_many(self, targets: 'Iterable[M | str]', prop: 'Key') -> 'BatchResult[tuple[str, History[Any]], str]'
+AsyncClient.objects().list(self, *, limit: 'int | None' = None, archived: 'bool' = False) -> 'AsyncIterator[M]'
+AsyncClient.objects().merge(self, duplicate: 'M | str', *, into: 'M | str') -> 'ObjectRef'
+AsyncClient.objects().search(self, *filters: 'Filter', query: 'str | None' = None, sort: 'Sort | None' = None, limit: 'int | None' = None) -> 'AsyncIterator[M]'
+AsyncClient.objects().update(self, obj: 'M') -> 'M'
+AsyncClient.objects().update_many(self, objects: 'Iterable[M]') -> 'BatchResult[M, M]'
+AsyncClient.objects().upsert_many(self, objects: 'Iterable[M]', *, key: 'Key') -> 'BatchResult[M, M]'
+AsyncClient.objects(): AsyncObjects
+AsyncClient.objects(self, model: 'type[M]', *, properties: 'Iterable[Prop[Any] | str] | None' = None) -> 'AsyncObjects[M]'
+AsyncClient.owners.get(self, id: 'str', *, archived: 'bool' = False) -> 'Owner'
+AsyncClient.owners.list(self, *, email: 'str | None' = None, archived: 'bool' = False) -> 'AsyncIterator[Owner]'
+AsyncClient.owners: AsyncOwners
+AsyncClient.pipelines.archive(self, object_type: 'ObjectType', id: 'str', *, force: 'bool' = False) -> 'None'
+AsyncClient.pipelines.archive_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage_id: 'str', *, force: 'bool' = False) -> 'None'
+AsyncClient.pipelines.create(self, object_type: 'ObjectType', *, label: 'str', stages: 'Iterable[PipelineStage]', id: 'str | None' = None, display_order: 'int' = 0) -> 'Pipeline'
+AsyncClient.pipelines.create_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage: 'PipelineStage') -> 'PipelineStage'
+AsyncClient.pipelines.get(self, object_type: 'ObjectType', id: 'str') -> 'Pipeline'
+AsyncClient.pipelines.list(self, object_type: 'ObjectType') -> 'Sequence[Pipeline]'
+AsyncClient.pipelines.update(self, object_type: 'ObjectType', id: 'str', **changes: 'Unpack[PipelineChanges]') -> 'Pipeline'
+AsyncClient.pipelines.update_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage_id: 'str', **changes: 'Unpack[StageChanges]') -> 'PipelineStage'
+AsyncClient.pipelines: AsyncPipelines
+AsyncClient.properties.archive(self, object_type: 'ObjectType', name: 'str') -> 'None'
+AsyncClient.properties.archive_group(self, object_type: 'ObjectType', name: 'str') -> 'None'
+AsyncClient.properties.create(self, object_type: 'ObjectType', definition: 'PropertyDefinition') -> 'PropertyDefinition'
+AsyncClient.properties.create_group(self, object_type: 'ObjectType', *, name: 'str', label: 'str', display_order: 'int | None' = None) -> 'PropertyGroup'
+AsyncClient.properties.create_many(self, object_type: 'ObjectType', definitions: 'Iterable[PropertyDefinition]') -> 'BatchResult[PropertyDefinition, PropertyDefinition]'
+AsyncClient.properties.get(self, object_type: 'ObjectType', name: 'str', *, archived: 'bool' = False, data_sensitivity: 'str | None' = None) -> 'PropertyDefinition'
+AsyncClient.properties.list(self, object_type: 'ObjectType', *, archived: 'bool' = False, data_sensitivity: 'str | None' = None) -> 'Sequence[PropertyDefinition]'
+AsyncClient.properties.list_groups(self, object_type: 'ObjectType') -> 'Sequence[PropertyGroup]'
+AsyncClient.properties.update(self, object_type: 'ObjectType', name: 'str', **changes: 'Unpack[PropertyChanges]') -> 'PropertyDefinition'
+AsyncClient.properties.update_group(self, object_type: 'ObjectType', name: 'str', **changes: 'Unpack[PropertyGroupChanges]') -> 'PropertyGroup'
+AsyncClient.properties: AsyncProperties
+AsyncClient.request(self, method: 'str', path: 'str', *, params: 'Mapping[str, str] | None' = None, json: 'Any' = None, form: 'Mapping[str, str] | None' = None, files: 'Sequence[tuple[str, str | Path]]' = (), bucket: 'Bucket' = 'default', idempotent: 'bool | None' = None) -> 'Any'
+AsyncClient.schemas.add_association(self, object_type: 'ObjectType', to: 'ObjectType', *, name: 'str | None' = None) -> 'SchemaAssociation'
+AsyncClient.schemas.archive(self, object_type: 'ObjectType') -> 'None'
+AsyncClient.schemas.create(self, *, name: 'str', singular: 'str', plural: 'str', properties: 'Iterable[PropertyDefinition]', primary_display_property: 'str', secondary_display_properties: 'Iterable[str] | None' = None, required_properties: 'Iterable[str] | None' = None, searchable_properties: 'Iterable[str] | None' = None, associated_objects: 'Iterable[ObjectType]' = (), description: 'str | None' = None) -> 'ObjectSchema'
+AsyncClient.schemas.get(self, object_type: 'ObjectType') -> 'ObjectSchema'
+AsyncClient.schemas.list(self, *, archived: 'bool' = False) -> 'Sequence[ObjectSchema]'
+AsyncClient.schemas.purge(self, object_type: 'ObjectType') -> 'None'
+AsyncClient.schemas.remove_association(self, object_type: 'ObjectType', id: 'str') -> 'None'
+AsyncClient.schemas.update(self, object_type: 'ObjectType', **changes: 'Unpack[SchemaChanges]') -> 'ObjectSchema'
+AsyncClient.schemas: AsyncSchemas
+AsyncClient.users.create(self, email: 'str', *, send_welcome_email: 'bool' = False, **details: 'Unpack[UserDetails]') -> 'User'
+AsyncClient.users.delete(self, id: 'str') -> 'None'
+AsyncClient.users.get(self, id: 'str') -> 'User'
+AsyncClient.users.get_by_email(self, email: 'str') -> 'User'
+AsyncClient.users.list(self) -> 'AsyncIterator[User]'
+AsyncClient.users.roles(self) -> 'Sequence[Role]'
+AsyncClient.users.teams(self) -> 'Sequence[Team]'
+AsyncClient.users.update(self, id: 'str', **details: 'Unpack[UserDetails]') -> 'None'
+AsyncClient.users: AsyncUsers
+AsyncClient: AsyncClient
+AsyncClient: class(object)
+AsyncOAuthApp.__init__(self, client_id: 'str', client_secret: 'str', *, redirect_uri: 'str', api_version: 'str' = '2026-09', base_url: 'str' = 'https://api.hubapi.com', timeout: 'float' = 30.0, retry: 'RetryPolicy | None' = None, http_client: 'httpx.AsyncClient | None' = None) -> 'None'
+AsyncOAuthApp.auth(self, tokens: 'OAuthTokens | str', *, on_refresh: 'Callable[[OAuthTokens], Awaitable[object]] | None' = None) -> 'AsyncOAuthSession'
+AsyncOAuthApp.authorization_url(self, scopes: 'Iterable[str]', *, state: 'str', optional_scopes: 'Iterable[str]' = ()) -> 'str'
+AsyncOAuthApp.close(self) -> 'None'
+AsyncOAuthApp.exchange(self, code: 'str') -> 'OAuthTokens'
+AsyncOAuthApp.introspect(self, token: 'str', *, kind: 'TokenKind' = 'access_token') -> 'TokenInfo'
+AsyncOAuthApp.refresh(self, refresh_token: 'str') -> 'OAuthTokens'
+AsyncOAuthApp.revoke(self, refresh_token: 'str') -> 'None'
+AsyncOAuthApp: class(object)
+AsyncQuotaObserver.acompleted(self, bucket: 'Bucket', quota: 'Quota | None') -> 'None'
+AsyncQuotaObserver: class(ABC)
+AsyncRateLimiter.__init__(self, *args, **kwargs)
+AsyncRateLimiter.areserve(self, bucket: 'Bucket') -> 'float'
+AsyncRateLimiter: class(Protocol)
+AsyncTokenProvider = collections.abc.Callable[[], collections.abc.Awaitable[str]]
+AuthenticationError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+AuthenticationError: exception(APIStatusError)
+BadRequestError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+BadRequestError: exception(APIStatusError)
+BatchError: exception(HubwiseError)
+BatchFailure.category: str | None = ...
+BatchFailure.context: Mapping[str, Any] = ...
+BatchFailure.exception: APIError | None = ...
+BatchFailure.inputs: tuple[I, ...] = ...
+BatchFailure.message: str
+BatchFailure.unanswered: bool = ...
+BatchFailure: class(Generic)
+BatchResult.failed: list[BatchFailure[I]] = ...
+BatchResult.ok: property
+BatchResult.raise_for_failures(self) -> 'None'
+BatchResult.succeeded: list[T] = ...
+BatchResult.unanswered: property
+BatchResult: class(Generic)
+Bucket = typing.Literal['default', 'search', 'associations']
+Client.__init__(self, token: 'str | None' = None, *, auth: 'TokenProvider | None' = None, api_version: 'str' = '2026-09', base_url: 'str' = 'https://api.hubapi.com', timeout: 'float' = 30.0, retry: 'RetryPolicy | None' = None, rate_limiter: 'RateLimiter | None' = None, http_client: 'httpx.Client | None' = None) -> 'None'
+Client.api_version: str
+Client.associations.create(self, source: 'Target', target: 'Target', *, types: 'Sequence[AssociationType]' = ()) -> 'None'
+Client.associations.create_many(self, pairs: 'Iterable[Pair]', *, types: 'Sequence[AssociationType]' = ()) -> 'BatchResult[Pair, Pair]'
+Client.associations.delete(self, source: 'Target', target: 'Target') -> 'None'
+Client.associations.delete_many(self, pairs: 'Iterable[Pair]') -> 'BatchResult[Pair, Pair]'
+Client.associations.list(self, source: 'Target', to: 'ObjectType') -> 'Iterator[Association]'
+Client.associations.list_many(self, sources: 'Iterable[S]', to: 'ObjectType') -> 'BatchResult[Links[S], S]'
+Client.associations.types(self, source: 'ObjectType', to: 'ObjectType') -> 'Sequence[AssociationType]'
+Client.associations: Associations
+Client.close(self) -> 'None'
+Client.email.subscriptions.get(self, email: 'str', *, brand_id: 'str | None' = None) -> 'Subscriber'
+Client.email.subscriptions.get_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[Subscriber, str]'
+Client.email.subscriptions.opt_out_status(self, email: 'str', *, brand_id: 'str | None' = None) -> 'OptOutStatus'
+Client.email.subscriptions.opt_out_status_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[OptOutStatus, str]'
+Client.email.subscriptions.types(self, *, brand_id: 'str | None' = None) -> 'Sequence[SubscriptionType]'
+Client.email.subscriptions.unsubscribe_from_all(self, email: 'str', *, brand_id: 'str | None' = None) -> 'Subscriber'
+Client.email.subscriptions.unsubscribe_from_all_many(self, emails: 'Iterable[str]', *, brand_id: 'str | None' = None) -> 'BatchResult[Subscriber, str]'
+Client.email.subscriptions.update(self, change: 'SubscriptionChange') -> 'SubscriptionStatus'
+Client.email.subscriptions.update_many(self, changes: 'Iterable[SubscriptionChange]') -> 'BatchResult[SubscriptionStatus, SubscriptionChange]'
+Client.email.subscriptions: EmailSubscriptions
+Client.email: Email
+Client.exports.download(self, id: 'str') -> 'bytes'
+Client.exports.get(self, id: 'str') -> 'Export'
+Client.exports.run(self, object_type: 'ObjectType', *filters: 'Filter', on_update: 'Callable[[Export], object] | None' = None, timeout: 'float | None' = None, **options: 'Unpack[ExportOptions]') -> 'Export'
+Client.exports.signed_url(self, id: 'str') -> 'str'
+Client.exports.start(self, object_type: 'ObjectType', *filters: 'Filter', **options: 'Unpack[ExportOptions]') -> 'Export'
+Client.exports.wait(self, id: 'str', *, on_update: 'Callable[[Export], object] | None' = None, timeout: 'float | None' = None) -> 'Export'
+Client.exports: Exports
+Client.files.create_folder(self, name: 'str', *, parent_id: 'str | None' = None) -> 'Folder'
+Client.files.delete(self, id: 'str') -> 'None'
+Client.files.delete_folder(self, id: 'str') -> 'None'
+Client.files.download(self, id: 'str') -> 'bytes'
+Client.files.get(self, id: 'str') -> 'File'
+Client.files.get_folder(self, id_or_path: 'str') -> 'Folder'
+Client.files.list(self, *, folder_id: 'str | None' = None, name: 'str | None' = None, path: 'str | None' = None, extension: 'str | None' = None) -> 'Iterator[File]'
+Client.files.list_folders(self, *, parent_id: 'str | None' = None, name: 'str | None' = None) -> 'Iterator[Folder]'
+Client.files.purge(self, id: 'str') -> 'None'
+Client.files.replace(self, id: 'str', source: 'FileSource') -> 'File'
+Client.files.signed_url(self, id: 'str', *, expires_in: 'int | None' = None) -> 'str'
+Client.files.update(self, id: 'str', **changes: 'Unpack[FileChanges]') -> 'File'
+Client.files.update_folder(self, id: 'str', **changes: 'Unpack[FolderChanges]') -> 'Folder'
+Client.files.upload(self, source: 'FileSource', **options: 'Unpack[UploadOptions]') -> 'File'
+Client.files.upload_from_url(self, url: 'str', *, timeout: 'float | None' = 300, **options: 'Unpack[UploadOptions]') -> 'File'
+Client.files: Files
+Client.imports.cancel(self, id: 'str') -> 'None'
+Client.imports.failures(self, id: 'str') -> 'Iterator[ImportFailure]'
+Client.imports.get(self, id: 'str') -> 'Import'
+Client.imports.list(self) -> 'Iterator[Import]'
+Client.imports.run(self, *files: 'ImportFile', on_update: 'Callable[[Import], object] | None' = None, timeout: 'float | None' = None, **options: 'Unpack[ImportOptions]') -> 'Import'
+Client.imports.start(self, *files: 'ImportFile', **options: 'Unpack[ImportOptions]') -> 'Import'
+Client.imports.wait(self, id: 'str', *, on_update: 'Callable[[Import], object] | None' = None, timeout: 'float | None' = None) -> 'Import'
+Client.imports: Imports
+Client.lists.add_members(self, id: 'str', records: 'Iterable[CrmObject | str]') -> 'BatchResult[str, str]'
+Client.lists.get(self, id: 'str') -> 'RecordList'
+Client.lists.get_by_name(self, object_type: 'ObjectType', name: 'str') -> 'RecordList'
+Client.lists.list(self, *, object_type: 'ObjectType | None' = None) -> 'Iterator[RecordList]'
+Client.lists.members(self, id: 'str') -> 'Iterator[str]'
+Client.lists.remove_members(self, id: 'str', records: 'Iterable[CrmObject | str]') -> 'BatchResult[str, str]'
+Client.lists: Lists
+Client.objects().archive(self, target: 'M | str') -> 'None'
+Client.objects().archive_many(self, targets: 'Iterable[M | str]') -> 'BatchResult[str, str]'
+Client.objects().count(self, *filters: 'Filter', query: 'str | None' = None) -> 'int'
+Client.objects().create(self, obj: 'M', *, links: 'Sequence[Link]' = ()) -> 'M'
+Client.objects().create_many(self, objects: 'Iterable[M]', *, links: 'Mapping[M, Sequence[Link]]' = mappingproxy({})) -> 'BatchResult[M, M]'
+Client.objects().get(self, id: 'str', *, key: 'Key | None' = None, archived: 'bool' = False) -> 'M'
+Client.objects().get_many(self, ids: 'Iterable[str]', *, key: 'Key | None' = None, archived: 'bool' = False) -> 'BatchResult[M, str]'
+Client.objects().history(self, target: 'M | str', prop: 'Key') -> 'History[Any]'
+Client.objects().history_many(self, targets: 'Iterable[M | str]', prop: 'Key') -> 'BatchResult[tuple[str, History[Any]], str]'
+Client.objects().list(self, *, limit: 'int | None' = None, archived: 'bool' = False) -> 'Iterator[M]'
+Client.objects().merge(self, duplicate: 'M | str', *, into: 'M | str') -> 'ObjectRef'
+Client.objects().search(self, *filters: 'Filter', query: 'str | None' = None, sort: 'Sort | None' = None, limit: 'int | None' = None) -> 'Iterator[M]'
+Client.objects().update(self, obj: 'M') -> 'M'
+Client.objects().update_many(self, objects: 'Iterable[M]') -> 'BatchResult[M, M]'
+Client.objects().upsert_many(self, objects: 'Iterable[M]', *, key: 'Key') -> 'BatchResult[M, M]'
+Client.objects(): Objects
+Client.objects(self, model: 'type[M]', *, properties: 'Iterable[Prop[Any] | str] | None' = None) -> 'Objects[M]'
+Client.owners.get(self, id: 'str', *, archived: 'bool' = False) -> 'Owner'
+Client.owners.list(self, *, email: 'str | None' = None, archived: 'bool' = False) -> 'Iterator[Owner]'
+Client.owners: Owners
+Client.pipelines.archive(self, object_type: 'ObjectType', id: 'str', *, force: 'bool' = False) -> 'None'
+Client.pipelines.archive_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage_id: 'str', *, force: 'bool' = False) -> 'None'
+Client.pipelines.create(self, object_type: 'ObjectType', *, label: 'str', stages: 'Iterable[PipelineStage]', id: 'str | None' = None, display_order: 'int' = 0) -> 'Pipeline'
+Client.pipelines.create_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage: 'PipelineStage') -> 'PipelineStage'
+Client.pipelines.get(self, object_type: 'ObjectType', id: 'str') -> 'Pipeline'
+Client.pipelines.list(self, object_type: 'ObjectType') -> 'Sequence[Pipeline]'
+Client.pipelines.update(self, object_type: 'ObjectType', id: 'str', **changes: 'Unpack[PipelineChanges]') -> 'Pipeline'
+Client.pipelines.update_stage(self, object_type: 'ObjectType', pipeline_id: 'str', stage_id: 'str', **changes: 'Unpack[StageChanges]') -> 'PipelineStage'
+Client.pipelines: Pipelines
+Client.properties.archive(self, object_type: 'ObjectType', name: 'str') -> 'None'
+Client.properties.archive_group(self, object_type: 'ObjectType', name: 'str') -> 'None'
+Client.properties.create(self, object_type: 'ObjectType', definition: 'PropertyDefinition') -> 'PropertyDefinition'
+Client.properties.create_group(self, object_type: 'ObjectType', *, name: 'str', label: 'str', display_order: 'int | None' = None) -> 'PropertyGroup'
+Client.properties.create_many(self, object_type: 'ObjectType', definitions: 'Iterable[PropertyDefinition]') -> 'BatchResult[PropertyDefinition, PropertyDefinition]'
+Client.properties.get(self, object_type: 'ObjectType', name: 'str', *, archived: 'bool' = False, data_sensitivity: 'str | None' = None) -> 'PropertyDefinition'
+Client.properties.list(self, object_type: 'ObjectType', *, archived: 'bool' = False, data_sensitivity: 'str | None' = None) -> 'Sequence[PropertyDefinition]'
+Client.properties.list_groups(self, object_type: 'ObjectType') -> 'Sequence[PropertyGroup]'
+Client.properties.update(self, object_type: 'ObjectType', name: 'str', **changes: 'Unpack[PropertyChanges]') -> 'PropertyDefinition'
+Client.properties.update_group(self, object_type: 'ObjectType', name: 'str', **changes: 'Unpack[PropertyGroupChanges]') -> 'PropertyGroup'
+Client.properties: Properties
+Client.request(self, method: 'str', path: 'str', *, params: 'Mapping[str, str] | None' = None, json: 'Any' = None, form: 'Mapping[str, str] | None' = None, files: 'Sequence[tuple[str, str | Path]]' = (), bucket: 'Bucket' = 'default', idempotent: 'bool | None' = None) -> 'Any'
+Client.schemas.add_association(self, object_type: 'ObjectType', to: 'ObjectType', *, name: 'str | None' = None) -> 'SchemaAssociation'
+Client.schemas.archive(self, object_type: 'ObjectType') -> 'None'
+Client.schemas.create(self, *, name: 'str', singular: 'str', plural: 'str', properties: 'Iterable[PropertyDefinition]', primary_display_property: 'str', secondary_display_properties: 'Iterable[str] | None' = None, required_properties: 'Iterable[str] | None' = None, searchable_properties: 'Iterable[str] | None' = None, associated_objects: 'Iterable[ObjectType]' = (), description: 'str | None' = None) -> 'ObjectSchema'
+Client.schemas.get(self, object_type: 'ObjectType') -> 'ObjectSchema'
+Client.schemas.list(self, *, archived: 'bool' = False) -> 'Sequence[ObjectSchema]'
+Client.schemas.purge(self, object_type: 'ObjectType') -> 'None'
+Client.schemas.remove_association(self, object_type: 'ObjectType', id: 'str') -> 'None'
+Client.schemas.update(self, object_type: 'ObjectType', **changes: 'Unpack[SchemaChanges]') -> 'ObjectSchema'
+Client.schemas: Schemas
+Client.users.create(self, email: 'str', *, send_welcome_email: 'bool' = False, **details: 'Unpack[UserDetails]') -> 'User'
+Client.users.delete(self, id: 'str') -> 'None'
+Client.users.get(self, id: 'str') -> 'User'
+Client.users.get_by_email(self, email: 'str') -> 'User'
+Client.users.list(self) -> 'Iterator[User]'
+Client.users.roles(self) -> 'Sequence[Role]'
+Client.users.teams(self) -> 'Sequence[Team]'
+Client.users.update(self, id: 'str', **details: 'Unpack[UserDetails]') -> 'None'
+Client.users: Users
+Client: Client
+Client: class(object)
+Company.__init__(self, *, id: 'str | None' = None, **properties: 'Any') -> 'None'
+Company.changes: property
+Company.properties: property
+Company.property_names() -> 'tuple[str, ...]'
+Company.ref: property
+Company: class(CrmObject)
+ConflictError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+ConflictError: exception(APIStatusError)
+Contact.__init__(self, *, id: 'str | None' = None, **properties: 'Any') -> 'None'
+Contact.changes: property
+Contact.properties: property
+Contact.property_names() -> 'tuple[str, ...]'
+Contact.ref: property
+Contact: class(CrmObject)
+CrmObject.__init__(self, *, id: 'str | None' = None, **properties: 'Any') -> 'None'
+CrmObject.changes: property
+CrmObject.properties: property
+CrmObject.property_names() -> 'tuple[str, ...]'
+CrmObject.ref: property
+CrmObject: class(object)
+DEFAULT_API_VERSION = '2026-09'
+Deal.__init__(self, *, id: 'str | None' = None, **properties: 'Any') -> 'None'
+Deal.changes: property
+Deal.properties: property
+Deal.property_names() -> 'tuple[str, ...]'
+Deal.ref: property
+Deal: class(CrmObject)
+Export.created_at: datetime | None = ...
+Export.finished: property
+Export.id: str
+Export.name: str | None = ...
+Export.object_type_id: str | None = ...
+Export.ok: property
+Export.record_count: int | None = ...
+Export.state: str
+Export.updated_at: datetime | None = ...
+Export: class(Struct)
+File.access: str | None = ...
+File.created_at: datetime | None = ...
+File.expires_at: property
+File.expires_ms: int | None = ...
+File.extension: str | None = ...
+File.id: str
+File.name: str | None = ...
+File.parent_folder_id: str | None = ...
+File.path: str | None = ...
+File.size: int | None = ...
+File.type: str | None = ...
+File.updated_at: datetime | None = ...
+File.url: str | None = ...
+File: class(Struct)
+Filter.fits(self) -> 'bool'
+Filter.groups: tuple[tuple[Condition, ...], ...]
+Filter.to_wire(self) -> 'list[dict[str, Any]]'
+Filter: class(object)
+Folder.created_at: datetime | None = ...
+Folder.id: str
+Folder.name: str
+Folder.parent_folder_id: str | None = ...
+Folder.path: str | None = ...
+Folder.updated_at: datetime | None = ...
+Folder: class(Struct)
+HubwiseError: exception(Exception)
+Import.counters: property
+Import.created_at: datetime | None = ...
+Import.finished: property
+Import.id: str
+Import.list_id: property
+Import.name: str | None = ...
+Import.ok: property
+Import.state: str
+Import.updated_at: datetime | None = ...
+Import: class(Struct)
+ImportFailure.id: str
+ImportFailure.line: property
+ImportFailure.message: str | None = ...
+ImportFailure.object_type_id: str | None = ...
+ImportFailure.row: property
+ImportFailure.type: str
+ImportFailure.value: str | None = ...
+ImportFailure: class(Struct)
+ImportFile.__init__(self, source: 'FileSource', object_type: 'ObjectType', columns: 'Mapping[str, Column]', *, key: 'Prop[Any] | str | None' = None, name: 'str | None' = None) -> 'None'
+ImportFile: class(object)
+InMemoryRateLimiter.__init__(self, limits: 'RateLimits | None' = None, *, clock: 'Callable[[], float]' = <built-in function monotonic>) -> 'None'
+InMemoryRateLimiter.acompleted(self, bucket: 'Bucket', quota: 'Quota | None') -> 'None'
+InMemoryRateLimiter.areserve(self, bucket: 'Bucket') -> 'float'
+InMemoryRateLimiter.completed(self, bucket: 'Bucket', quota: 'Quota | None') -> 'None'
+InMemoryRateLimiter.reserve(self, bucket: 'Bucket') -> 'float'
+InMemoryRateLimiter: class(QuotaObserver, AsyncQuotaObserver)
+InvalidSignatureError: exception(HubwiseError)
+LegalBasis = typing.Literal['CONSENT_WITH_NOTICE', 'LEGITIMATE_INTEREST_CLIENT', 'LEGITIMATE_INTEREST_OTHER', 'LEGITIMATE_INTEREST_PQL', 'NON_GDPR', 'PERFORMANCE_OF_CONTRACT', 'PROCESS_AND_STORE']
+LinkTo.property: Prop[Any]
+LinkTo.type: AssociationType | None = ...
+LinkTo: class(object)
+NotFoundError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+NotFoundError: exception(APIStatusError)
+OAuthApp.__init__(self, client_id: 'str', client_secret: 'str', *, redirect_uri: 'str', api_version: 'str' = '2026-09', base_url: 'str' = 'https://api.hubapi.com', timeout: 'float' = 30.0, retry: 'RetryPolicy | None' = None, http_client: 'httpx.Client | None' = None) -> 'None'
+OAuthApp.auth(self, tokens: 'OAuthTokens | str', *, on_refresh: 'Callable[[OAuthTokens], object] | None' = None) -> 'OAuthSession'
+OAuthApp.authorization_url(self, scopes: 'Iterable[str]', *, state: 'str', optional_scopes: 'Iterable[str]' = ()) -> 'str'
+OAuthApp.close(self) -> 'None'
+OAuthApp.exchange(self, code: 'str') -> 'OAuthTokens'
+OAuthApp.introspect(self, token: 'str', *, kind: 'TokenKind' = 'access_token') -> 'TokenInfo'
+OAuthApp.refresh(self, refresh_token: 'str') -> 'OAuthTokens'
+OAuthApp.revoke(self, refresh_token: 'str') -> 'None'
+OAuthApp: class(object)
+OAuthTokens.access_token: str
+OAuthTokens.account_id: str | None = ...
+OAuthTokens.expires_at: datetime
+OAuthTokens.refresh_token: str
+OAuthTokens.scopes: tuple[str, ...] = ...
+OAuthTokens.user_id: str | None = ...
+OAuthTokens: class(object)
+ObjectRef.id: str
+ObjectRef.object_type: str
+ObjectRef: class(object)
+ObjectSchema.archived: bool = ...
+ObjectSchema.associations: tuple[SchemaAssociation, ...] = ...
+ObjectSchema.created_at: datetime | None = ...
+ObjectSchema.description: str | None = ...
+ObjectSchema.fully_qualified_name: str | None = ...
+ObjectSchema.labels: SchemaLabels = ...
+ObjectSchema.name: str
+ObjectSchema.object_type_id: str
+ObjectSchema.primary_display_property: str = ...
+ObjectSchema.properties: tuple[PropertyDefinition, ...] = ...
+ObjectSchema.required_properties: tuple[str, ...] = ...
+ObjectSchema.searchable_properties: tuple[str, ...] = ...
+ObjectSchema.secondary_display_properties: tuple[str, ...] = ...
+ObjectSchema.updated_at: datetime | None = ...
+ObjectSchema: class(Struct)
+OptOut.brand_id: str | None = ...
+OptOut.opted_out_at: datetime
+OptOut: class(object)
+OptOutStatus.email: str
+OptOutStatus.opt_outs: tuple[OptOut, ...] = ...
+OptOutStatus.opted_out: property
+OptOutStatus: class(object)
+Owner.archived: bool = ...
+Owner.email: str | None = ...
+Owner.first_name: str | None = ...
+Owner.id: str
+Owner.last_name: str | None = ...
+Owner.teams: tuple[Team, ...] = ...
+Owner.type: str | None = ...
+Owner.user_id: int | None = ...
+Owner: class(Struct)
+PermissionDeniedError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+PermissionDeniedError: exception(APIStatusError)
+Pipeline.archived: bool = ...
+Pipeline.display_order: int | None = ...
+Pipeline.id: str
+Pipeline.label: str
+Pipeline.stage(self, label: 'str') -> 'PipelineStage'
+Pipeline.stages: tuple[PipelineStage, ...] = ...
+Pipeline: class(Struct)
+PipelineStage.archived: bool = ...
+PipelineStage.display_order: int | None = ...
+PipelineStage.id: str | None = ...
+PipelineStage.label: str
+PipelineStage.metadata: dict[str, str | None] = ...
+PipelineStage.probability: property
+PipelineStage.to_wire(self, position: 'int | None' = None) -> 'dict[str, Any]'
+PipelineStage: class(Struct)
+Prop.__init__(self, name: 'str' = '') -> 'None'
+Prop.asc(self) -> 'Sort'
+Prop.between(self, low: 'T', high: 'T') -> 'Filter'
+Prop.codec: property
+Prop.contains(self, token: 'str') -> 'Filter'
+Prop.desc(self) -> 'Sort'
+Prop.in_(self, values: 'Iterable[T]') -> 'Filter'
+Prop.is_known(self) -> 'Filter'
+Prop.is_unknown(self) -> 'Filter'
+Prop.not_contains(self, token: 'str') -> 'Filter'
+Prop.not_in(self, values: 'Iterable[T]') -> 'Filter'
+Prop: class(Generic)
+PropertyDecodeError: exception(HubwiseError, ValueError)
+PropertyDefinition.archived: bool | None = ...
+PropertyDefinition.archived_at: datetime | None = ...
+PropertyDefinition.calculated: bool | None = ...
+PropertyDefinition.calculation_formula: str | None = ...
+PropertyDefinition.created_at: datetime | None = ...
+PropertyDefinition.currency_property_name: str | None = ...
+PropertyDefinition.data_sensitivity: str | None = ...
+PropertyDefinition.description: str | None = ...
+PropertyDefinition.display_order: int | None = ...
+PropertyDefinition.external_options: bool | None = ...
+PropertyDefinition.field_type: str
+PropertyDefinition.form_field: bool | None = ...
+PropertyDefinition.group_name: str = ...
+PropertyDefinition.has_unique_value: bool | None = ...
+PropertyDefinition.hidden: bool | None = ...
+PropertyDefinition.hubspot_defined: bool | None = ...
+PropertyDefinition.label: str
+PropertyDefinition.name: str
+PropertyDefinition.number_display_hint: str | None = ...
+PropertyDefinition.options: tuple[PropertyOption, ...] = ...
+PropertyDefinition.referenced_object_type: str | None = ...
+PropertyDefinition.show_currency_symbol: bool | None = ...
+PropertyDefinition.to_wire(self) -> 'dict[str, Any]'
+PropertyDefinition.type: str
+PropertyDefinition.updated_at: datetime | None = ...
+PropertyDefinition: class(Struct)
+PropertyGroup.archived: bool = ...
+PropertyGroup.display_order: int | None = ...
+PropertyGroup.label: str
+PropertyGroup.name: str
+PropertyGroup: class(Struct)
+PropertyOption.description: str | None = ...
+PropertyOption.display_order: int | None = ...
+PropertyOption.hidden: bool = ...
+PropertyOption.label: str
+PropertyOption.value: str
+PropertyOption: class(Struct)
+PropertyVersion._read: Callable[[str | None], T | None]
+PropertyVersion.changed_at: datetime
+PropertyVersion.raw: str | None
+PropertyVersion.source: str | None = ...
+PropertyVersion.source_id: str | None = ...
+PropertyVersion.source_label: str | None = ...
+PropertyVersion.user_id: int | None = ...
+PropertyVersion.value: property
+PropertyVersion: class(Generic)
+Quota.daily_limit: int | None = ...
+Quota.daily_remaining: int | None = ...
+Quota.interval: float | None = ...
+Quota.limit: int | None = ...
+Quota.remaining: int | None = ...
+Quota: class(object)
+QuotaObserver.completed(self, bucket: 'Bucket', quota: 'Quota | None') -> 'None'
+QuotaObserver: class(ABC)
+RateLimitError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+RateLimitError: exception(APIStatusError)
+RateLimiter.__init__(self, *args, **kwargs)
+RateLimiter.reserve(self, bucket: 'Bucket') -> 'float'
+RateLimiter: class(Protocol)
+RateLimits.associations: int = ...
+RateLimits.default: int = ...
+RateLimits.professional() -> 'Self'
+RateLimits.search: int = ...
+RateLimits: class(object)
+RecordList.created_at: datetime | None = ...
+RecordList.deleted_at: datetime | None = ...
+RecordList.id: str
+RecordList.name: str
+RecordList.object_type_id: str
+RecordList.processing_status: str | None = ...
+RecordList.processing_type: str
+RecordList.updated_at: datetime | None = ...
+RecordList: class(Struct)
+ResponseDecodeError: exception(APIError)
+RetryPolicy.after_connection_error(self, attempt: 'int', *, idempotent: 'bool', sent: 'bool') -> 'float | None'
+RetryPolicy.after_status(self, attempt: 'int', error: 'APIStatusError', *, idempotent: 'bool') -> 'float | None'
+RetryPolicy.base_delay: float = ...
+RetryPolicy.max_delay: float = ...
+RetryPolicy.max_retries: int = ...
+RetryPolicy: class(object)
+Role.id: str
+Role.name: str
+Role.requires_billing_write: bool = ...
+Role: class(Struct)
+SchemaAssociation.from_object_type_id: str
+SchemaAssociation.id: str
+SchemaAssociation.name: str | None = ...
+SchemaAssociation.to_object_type_id: str
+SchemaAssociation: class(Struct)
+SchemaLabels.plural: str = ...
+SchemaLabels.singular: str = ...
+SchemaLabels: class(Struct)
+SearchLimitError: exception(HubwiseError)
+ServerError.__init__(self, message: 'str', *, status_code: 'int', category: 'str | None' = None, correlation_id: 'str | None' = None, errors: 'Sequence[Mapping[str, Any]]' = (), body: 'Any' = None, policy_name: 'str | None' = None, retry_after: 'float | None' = None) -> 'None'
+ServerError: exception(APIStatusError)
+Sort.direction: Literal['ASCENDING', 'DESCENDING']
+Sort.property: str
+Sort.to_wire(self) -> 'dict[str, str]'
+Sort: class(object)
+Subscriber.email: str
+Subscriber.statuses: tuple[SubscriptionStatus, ...] = ...
+Subscriber: class(object)
+SubscriptionChange.email: str
+SubscriptionChange.explanation: str | None = ...
+SubscriptionChange.legal_basis: LegalBasis | None = ...
+SubscriptionChange.status: SubscriptionState
+SubscriptionChange.subscription: SubscriptionType | str
+SubscriptionChange.subscription_id: property
+SubscriptionChange.to_wire(self) -> 'dict[str, Any]'
+SubscriptionChange: class(object)
+SubscriptionState = typing.Literal['SUBSCRIBED', 'UNSUBSCRIBED', 'NOT_SPECIFIED']
+SubscriptionStatus.brand_id: str | None = ...
+SubscriptionStatus.email: str
+SubscriptionStatus.explanation: str | None = ...
+SubscriptionStatus.legal_basis: str | None = ...
+SubscriptionStatus.outcome: str | None = ...
+SubscriptionStatus.source: str | None = ...
+SubscriptionStatus.status: str
+SubscriptionStatus.subscription_id: str
+SubscriptionStatus.subscription_name: str | None = ...
+SubscriptionStatus.updated_at: datetime | None = ...
+SubscriptionStatus: class(object)
+SubscriptionTranslation.description: str | None = ...
+SubscriptionTranslation.language_code: str
+SubscriptionTranslation.name: str
+SubscriptionTranslation: class(Struct)
+SubscriptionType.active: bool = ...
+SubscriptionType.brand_id: str | None = ...
+SubscriptionType.communication_method: str | None = ...
+SubscriptionType.created_at: datetime | None = ...
+SubscriptionType.default: bool = ...
+SubscriptionType.description: str | None = ...
+SubscriptionType.id: str
+SubscriptionType.internal: bool = ...
+SubscriptionType.name: str
+SubscriptionType.purpose: str | None = ...
+SubscriptionType.translations: tuple[SubscriptionTranslation, ...] = ...
+SubscriptionType.updated_at: datetime | None = ...
+SubscriptionType: class(object)
+Team.id: str
+Team.name: str
+Team.primary: bool = ...
+Team.secondary_user_ids: tuple[str, ...] = ...
+Team.user_ids: tuple[str, ...] = ...
+Team: class(Struct)
+Ticket.__init__(self, *, id: 'str | None' = None, **properties: 'Any') -> 'None'
+Ticket.changes: property
+Ticket.properties: property
+Ticket.property_names() -> 'tuple[str, ...]'
+Ticket.ref: property
+Ticket: class(CrmObject)
+TokenInfo.account_domain: str | None = ...
+TokenInfo.account_id: str | None = ...
+TokenInfo.active: bool
+TokenInfo.app_id: str | None = ...
+TokenInfo.expires_at: datetime | None = ...
+TokenInfo.scopes: tuple[str, ...] = ...
+TokenInfo.user_email: str | None = ...
+TokenInfo.user_id: str | None = ...
+TokenInfo: class(object)
+TokenProvider = collections.abc.Callable[[], str]
+User.email: str
+User.first_name: str | None = ...
+User.id: str
+User.last_name: str | None = ...
+User.primary_team_id: str | None = ...
+User.role_ids: tuple[str, ...] = ...
+User.seat_names: tuple[str, ...] = ...
+User.secondary_team_ids: tuple[str, ...] = ...
+User.super_admin: bool = ...
+User: class(Struct)
+UserDetails.first_name: str
+UserDetails.last_name: str
+UserDetails.primary_team_id: str
+UserDetails.role_id: str | None
+UserDetails.secondary_team_ids: Iterable[str]
+UserDetails: class(dict)
+WebhookDecodeError: exception(HubwiseError)
+WebhookEvent.account_id: str
+WebhookEvent.app_id: str | None = ...
+WebhookEvent.attempt: int = ...
+WebhookEvent.id: str
+WebhookEvent.object_id: str | None = ...
+WebhookEvent.object_type: str | None = ...
+WebhookEvent.occurred_at: datetime
+WebhookEvent.property_name: str | None = ...
+WebhookEvent.property_value: str | None = ...
+WebhookEvent.raw: Mapping[str, Any]
+WebhookEvent.type: str
+WebhookEvent: class(object)
+read_webhook(client_secret: 'str', *, url: 'str', headers: 'Mapping[str, str]', body: 'bytes', method: 'str' = 'POST') -> 'list[WebhookEvent]'
+verify_request(client_secret: 'str', *, method: 'str', url: 'str', headers: 'Mapping[str, str]', body: 'bytes') -> 'None'
