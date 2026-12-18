@@ -4,7 +4,10 @@ This project follows [semantic versioning](https://semver.org). Before 1.0, mino
 
 ## Unreleased
 
+## 0.11.0 (2026-12-18)
+
 - `hs.email.subscriptions`: read and record which emails people accept to receive, for one person or in batches, and opt them out of all emails. See the [guide](https://skrilax91.github.io/hubwise/docs/email-subscriptions).
+- New pages: [testing code that uses hubwise](https://skrilax91.github.io/hubwise/docs/testing), and a [speed comparison](https://github.com/skrilax91/hubwise/tree/main/benchmarks) with hubspot-api-client.
 
 ## 0.10.0 (2026-12-17)
 
