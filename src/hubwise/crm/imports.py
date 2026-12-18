@@ -102,17 +102,17 @@ class Import(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
     name: str | None = msgspec.field(default=None, name="importName")
     created_at: datetime | None = None
     updated_at: datetime | None = None
-    metadata: _Metadata = _Metadata()
+    _metadata: _Metadata = msgspec.field(default=_Metadata(), name="metadata")
 
     @property
     def counters(self) -> Mapping[str, int]:
         """Numbers given by HubSpot, such as ``TOTAL_ROWS``, ``CREATED_OBJECTS``, ``UPDATED_OBJECTS`` and ``ERRORS``."""
-        return self.metadata.counters
+        return self._metadata.counters
 
     @property
     def list_id(self) -> str | None:
         """The list made with ``create_list``."""
-        return self.metadata.object_lists[0].list_id if self.metadata.object_lists else None
+        return self._metadata.object_lists[0].list_id if self._metadata.object_lists else None
 
     @property
     def finished(self) -> bool:
@@ -138,17 +138,17 @@ class ImportFailure(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
     message: str | None = msgspec.field(default=None, name="errorMessage")
     value: str | None = msgspec.field(default=None, name="invalidValueToDisplay")
     object_type_id: str | None = None
-    source: _Source = msgspec.field(default=_Source(), name="sourceData")
+    _source: _Source = msgspec.field(default=_Source(), name="sourceData")
 
     @property
     def line(self) -> int | None:
         """Line of the file, the header being line 1."""
-        return self.source.line_number
+        return self._source.line_number
 
     @property
     def row(self) -> tuple[str | None, ...]:
         """Content of the line."""
-        return self.source.row_data or ()
+        return self._source.row_data or ()
 
 
 _decode_import = decoder(Import)

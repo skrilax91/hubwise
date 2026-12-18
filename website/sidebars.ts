@@ -21,7 +21,7 @@ const sidebars: SidebarsConfig = {
       { type: "doc", id: "account-settings", label: "Account settings" },
       "files",
     ]),
-    group("Run in production", ["authentication", "reliability", "webhooks", "raw-requests", "testing"]),
+    group("Run in production", ["authentication", "reliability", "webhooks", "raw-requests", "testing", { type: "doc", id: "versioning", label: "Versions" }]),
     group("Contribute", ["architecture"]),
   ],
 };

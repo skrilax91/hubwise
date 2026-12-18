@@ -1,6 +1,6 @@
 """Which emails people accept to receive. HubSpot calls this API "communication preferences"."""
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -383,7 +383,7 @@ class EmailSubscriptions:
         self._transport = transport
         self._ops = EmailSubscriptionOperations(api_version)
 
-    def types(self, *, brand_id: str | None = None) -> list[SubscriptionType]:
+    def types(self, *, brand_id: str | None = None) -> Sequence[SubscriptionType]:
         """Fetch the subscription types of the account, with their translations."""
         return self._transport.execute(self._ops.types(brand_id))
 
@@ -442,7 +442,7 @@ class AsyncEmailSubscriptions:
         self._ops = EmailSubscriptionOperations(api_version)
         self._max_concurrency = max_concurrency
 
-    async def types(self, *, brand_id: str | None = None) -> list[SubscriptionType]:
+    async def types(self, *, brand_id: str | None = None) -> Sequence[SubscriptionType]:
         """Fetch the subscription types of the account, with their translations."""
         return await self._transport.execute(self._ops.types(brand_id))
 
