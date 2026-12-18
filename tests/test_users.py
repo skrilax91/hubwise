@@ -70,12 +70,17 @@ def test_create(client: Client, hubspot: FakeHubSpot) -> None:
 
 
 def test_update_sends_only_the_changes(client: Client, hubspot: FakeHubSpot) -> None:
-    hubspot.script(reply(json={"id": "7", "email": "jane@b.c"}))
+    hubspot.script(reply(json={"id": "7", "email": "jane@b.c"}), reply(json={"id": "7", "email": "jane@b.c"}))
     client.users.update("7", role_id="3", last_name="Doe")
     assert hubspot.requests[-1].method == "PUT"
     assert hubspot.body() == {"roleId": "3", "lastName": "Doe"}
+    client.users.update("7", role_id=None)
+    assert hubspot.body() == {"roleId": None}
     with pytest.raises(TypeError, match="nothing to update"):
         client.users.update("7")
+    with pytest.raises(ValueError, match="cannot be taken away"):
+        client.users.update("7", secondary_team_ids=[])
+    assert len(hubspot.requests) == 2
 
 
 def test_delete(client: Client, hubspot: FakeHubSpot) -> None:

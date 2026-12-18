@@ -36,6 +36,8 @@ hs.users.delete(jane.id)
 
 `update` sends only what you pass, and returns nothing: HubSpot's answer leaves out the names. Read the user again with `get` if you need it. HubSpot refuses to rename someone who has not accepted their invitation yet.
 
+`role_id=None` removes the role. A team cannot be taken away through the API, because HubSpot ignores it, so an empty `secondary_team_ids` raises a `ValueError`.
+
 `delete` does nothing if the user is already gone.
 
 ## Roles and teams

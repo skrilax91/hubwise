@@ -23,6 +23,8 @@ def test_users(hs: Client, unique: str) -> None:
         changed = users.get(user.id)
         assert (changed.role_ids, changed.primary_team_id) == ((roles[0].id,), teams[0].id)
         assert user.id in next(team for team in users.teams() if team.id == teams[0].id).user_ids
+        users.update(user.id, role_id=None)
+        assert users.get(user.id).role_ids == ()
     finally:
         users.delete(user.id)
     users.delete(user.id)

@@ -38,11 +38,14 @@ class Role(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
 
 
 class UserDetails(TypedDict, total=False):
-    """What can be set on a user. ``role_id`` and the teams must already exist in the account."""
+    """What can be set on a user. ``role_id`` and the teams must already exist in the account.
+
+    ``role_id=None`` removes the role. A team cannot be taken away: HubSpot ignores it.
+    """
 
     first_name: str
     last_name: str
-    role_id: str
+    role_id: str | None
     primary_team_id: str
     secondary_team_ids: Iterable[str]
 
@@ -67,6 +70,8 @@ def _to_wire(details: UserDetails) -> dict[str, Any]:
     body: dict[str, Any] = {_KEYS[name]: value for name, value in details.items()}
     if "secondary_team_ids" in details:
         body["secondaryTeamIds"] = list(details["secondary_team_ids"])
+        if not body["secondaryTeamIds"]:
+            raise ValueError("HubSpot ignores an empty list of secondary teams: teams cannot be taken away")
     return body
 
 
