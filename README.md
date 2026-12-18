@@ -54,6 +54,7 @@ async with AsyncClient(token) as hs:
 | 📦 **Batches without surprises** | Inputs are split for you, and one invalid record does not block the others. |
 | ✏️ **Minimal updates** | Only the properties you changed are sent. |
 | 🚦 **Quotas respected** | Requests are paced before HubSpot answers 429, and retried only when it is safe. |
+| ⚡ **Light** | The library itself spends 4 to 6 times less time than `hubspot-api-client`. [See the benchmarks](https://github.com/skrilax91/hubwise/tree/main/benchmarks). |
 | 🔁 **Sync and async** | `Client` and `AsyncClient` have the same methods, and tests enforce it. |
 | 🚪 **No dead end** | `hs.request(...)` reaches any endpoint that has no dedicated method yet. |
 
