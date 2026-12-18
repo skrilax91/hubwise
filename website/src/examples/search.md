@@ -1,4 +1,5 @@
 ```python
+leads = hs.objects(Lead)
 hot = leads.search(
     Lead.score >= 50,
     Lead.email.is_known(),
