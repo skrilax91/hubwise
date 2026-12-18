@@ -84,6 +84,7 @@ from hubwise.ratelimit import (
     RateLimits,
 )
 from hubwise.retry import RetryPolicy
+from hubwise.users import Role, User, UserDetails
 from hubwise.webhooks import WebhookEvent, read_webhook, verify_request
 
 __version__ = version("hubwise")
@@ -149,6 +150,7 @@ __all__ = [
     "RecordList",
     "ResponseDecodeError",
     "RetryPolicy",
+    "Role",
     "SchemaAssociation",
     "SchemaLabels",
     "SearchLimitError",
@@ -164,6 +166,8 @@ __all__ = [
     "Ticket",
     "TokenInfo",
     "TokenProvider",
+    "User",
+    "UserDetails",
     "WebhookDecodeError",
     "WebhookEvent",
     "read_webhook",

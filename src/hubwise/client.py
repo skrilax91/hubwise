@@ -25,6 +25,7 @@ from hubwise.files import AsyncFiles, Files
 from hubwise.models.base import CrmObject, Prop
 from hubwise.ratelimit import AsyncRateLimiter, Bucket, InMemoryRateLimiter, RateLimiter
 from hubwise.retry import RetryPolicy
+from hubwise.users import AsyncUsers, Users
 
 __all__ = ["DEFAULT_API_VERSION", "AsyncClient", "Client"]
 
@@ -61,6 +62,7 @@ class Client:
         self.properties = Properties(self._transport, api_version)
         self.pipelines = Pipelines(self._transport, api_version)
         self.owners = Owners(self._transport, api_version)
+        self.users = Users(self._transport, api_version)
         self.schemas = Schemas(self._transport, api_version)
         self.lists = Lists(self._transport, api_version)
         self.files = Files(self._transport, api_version)
@@ -145,6 +147,7 @@ class AsyncClient:
         self.properties = AsyncProperties(self._transport, api_version, max_concurrency)
         self.pipelines = AsyncPipelines(self._transport, api_version)
         self.owners = AsyncOwners(self._transport, api_version)
+        self.users = AsyncUsers(self._transport, api_version)
         self.schemas = AsyncSchemas(self._transport, api_version)
         self.lists = AsyncLists(self._transport, api_version, max_concurrency)
         self.files = AsyncFiles(self._transport, api_version)

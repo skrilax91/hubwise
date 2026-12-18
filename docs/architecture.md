@@ -26,6 +26,7 @@ An **operation** is a request and the function that reads its response. Building
 | `crm/imports.py`, `crm/exports.py` | files of records, and waiting for HubSpot to process them |
 | `email/` | one module per email resource, which can use `crm/batch.py` |
 | `files.py` | files stored in HubSpot |
+| `users.py` | users of the account, their roles and their teams |
 | `models/` | typed records, conversions, filters |
 | `models/schema.py` | properties, custom objects, pipelines and owners, as HubSpot describes them |
 | `auth.py` | where tokens come from |
