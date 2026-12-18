@@ -27,6 +27,7 @@ New here? Start with [Getting started](getting-started.md). Coming from `hubspot
 
 - [Properties, custom objects, pipelines and owners](account-settings.md): read and change the settings of an account
 - [Files](files.md): store files in HubSpot
+- [Users and teams](users.md): invite users, give them roles and teams
 
 **Run in production**
 

@@ -40,6 +40,7 @@ from hubwise.crm import (
 )
 from hubwise.email import AsyncEmailSubscriptions, EmailSubscriptions
 from hubwise.files import AsyncFiles, Files
+from hubwise.users import AsyncUsers, Users
 
 from .conftest import FakeHubSpot, record, reply
 
@@ -68,6 +69,7 @@ def echo(request: httpx.Request) -> httpx.Response:
         (Exports, AsyncExports),
         (EmailSubscriptions, AsyncEmailSubscriptions),
         (Owners, AsyncOwners),
+        (Users, AsyncUsers),
         (Pipelines, AsyncPipelines),
         (Properties, AsyncProperties),
         (Schemas, AsyncSchemas),

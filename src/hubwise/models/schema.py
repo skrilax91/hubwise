@@ -230,11 +230,17 @@ class PipelineChanges(TypedDict, total=False):
 
 
 class Team(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
-    """A team an owner belongs to."""
+    """A team of users.
+
+    Read from ``hs.users.teams()``, it lists the IDs of its members. Read from an owner, ``primary`` tells whether it
+    is their main team.
+    """
 
     id: str
     name: str
     primary: bool = False
+    user_ids: tuple[str, ...] = ()
+    secondary_user_ids: tuple[str, ...] = ()
 
 
 class Owner(msgspec.Struct, rename="camel", kw_only=True, frozen=True):
